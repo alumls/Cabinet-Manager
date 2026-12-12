@@ -4,8 +4,8 @@ import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { addDays, boundary, monday } from './calendar.mjs'
 
-export const cabinetStates = ['待盘点', '充足', '告急', '已下单']
-export const reserveStates = ['待盘点', '充足', '告急', '无库存', '已下单']
+export const cabinetStates = ['充足', '告急', '无库存', '已下单', '待盘点']
+export const reserveStates = ['充足', '告急', '无库存', '已下单', '待盘点']
 const layout = JSON.parse(readFileSync(new URL('./cabinet.json', import.meta.url), 'utf8'))
 const catalog = new Map(layout.flatMap(drawer =>
   drawer.parts.map(part => [part.id, { ...part, drawerId: drawer.id }])
@@ -180,13 +180,14 @@ export function openStore(filename, roster) {
           .get(previousMonday, date).total
         const cabinet = changes.filter(row => row.field === 'cabinet')
         const shortage = cabinet.filter(row => row.value === '告急')
+        const outOfStock = cabinet.filter(row => row.value === '无库存')
         const ordered = cabinet.filter(row => row.value === '已下单')
-        const refilled = cabinet.filter(row => ['告急', '已下单'].includes(row.previous) && row.value === '充足')
+        const refilled = cabinet.filter(row => ['告急', '无库存', '已下单'].includes(row.previous) && row.value === '充足')
         const reserveCount = changes.length - cabinet.length
         const lines = [
           '【机械组 · 下周螺丝柜值班】', ...plan.map(row => `${row.day}  ${row.name}`),
           '', `【螺丝柜周报 · ${previousMonday} 至 ${addDays(date, -1)}】`,
-          `完成巡检 ${checks}/7 天。柜内告急 ${shortage.length} 次、补充 ${refilled.length} 次、下单 ${ordered.length} 次。备用箱变更 ${reserveCount} 条。`,
+          `完成巡检 ${checks}/7 天。柜内告急 ${shortage.length} 次、无库存 ${outOfStock.length} 次、补充 ${refilled.length} 次、下单 ${ordered.length} 次。备用箱变更 ${reserveCount} 条。`,
           ...(changes.length === 0 ? ['上周没有状态变更。'] : changes.slice(0, 12).map(row =>
             `${row.part.drawerId} ${row.part.kind} ${row.part.spec} · ${row.fieldName} ${row.previous || '未填写'} → ${row.value || '未填写'}`)),
           ...(changes.length > 12 ? ['其余变更可在小程序「变更日志 → 上周」查看。'] : []),

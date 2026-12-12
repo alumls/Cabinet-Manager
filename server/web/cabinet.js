@@ -1,15 +1,14 @@
 import { mountCabinet, showToast } from '/cabinet-view.js'
 
 const tone = {
-  '充足': 'good', '告急': 'low', '已下单': 'ordered',
-  '待盘点': 'pending', '无库存': 'low'
+  '充足': 'good', '告急': 'low', '无库存': 'out-of-stock',
+  '已下单': 'ordered', '待盘点': 'pending'
 }
 const tabs = [
   { id: 'cabinet', label: '螺丝柜' },
   { id: 'duty', label: '值日排班' },
   { id: 'history', label: '变更日志' }
 ]
-const filters = ['全部', '告急', '已下单', '充足', '待盘点']
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 function formattedTime(iso) {
@@ -22,9 +21,7 @@ function normalize(query) {
 }
 
 function partView(part) {
-  return Object.assign({}, part, {
-    cabinetTone: tone[part.cabinet], reserveTone: tone[part.reserve]
-  })
+  return Object.assign({}, part, { cabinetTone: tone[part.cabinet] })
 }
 
 function includesQuery(part, drawer, query) {
@@ -34,7 +31,7 @@ function includesQuery(part, drawer, query) {
 }
 
 function statusOf(parts) {
-  return ['告急', '已下单', '待盘点', '充足'].find(status => parts.some(part => part.cabinet === status))
+  return ['无库存', '告急', '已下单', '待盘点', '充足'].find(status => parts.some(part => part.cabinet === status))
 }
 
 function markOptions(options, selected) {
@@ -46,7 +43,7 @@ mountCabinet({
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
     loading: true, ready: false, error: '', query: '', filter: '全部',
     rows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
-    filterOptions: filters.map(value => ({ value, css: 'chip' + (value === '全部' ? ' active' : '') })),
+    filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
     allPeriodClass: 'chip active', lastPeriodClass: 'chip', historyEmpty: false,
     showDrawer: false, showEdit: false, showInspection: false,
@@ -115,6 +112,7 @@ mountCabinet({
 
   renderCabinet() {
     const { query, filter } = this.data
+    const filters = ['全部', ...this.cabinetStates]
     const q = normalize(query)
     const searching = Boolean(q)
     const result = []
