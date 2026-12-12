@@ -1,7 +1,7 @@
-<view class="shell">
+<view class="site-header">
   <view class="top">
     <view class="branding">
-      <view class="brand-mark"><view></view><view></view><view></view><view></view></view>
+      <view class="brand-mark" aria-hidden="true"><view></view><view></view><view></view><view></view></view>
       <view class="brand-copy"><text class="brand-name">螺丝柜</text><text class="brand-team">机械组</text></view>
     </view>
     <view class="account-bar">
@@ -21,7 +21,9 @@
       </view>
     </view>
   </view>
+</view>
 
+<view class="shell">
   <view tt:if="{{canSwitchDemo}}" class="workspace demo-account">
     <label for="demo-account">本地演示身份</label>
     <select id="demo-account" class="role-select" bindchange="switchDemoAccount">
@@ -55,15 +57,13 @@
     </section>
 
     <view tt:if="{{!adminPage}}" class="workspace">
-      <view class="hero">
+      <section class="hero" aria-labelledby="cabinet-title">
         <view class="hero-content">
-          <text class="hero-eyebrow">机械组 / 物料管理</text>
-          <text class="hero-title">螺丝柜管理</text>
-          <text class="hero-detail">查看抽屉位置、柜内状态和备用箱库存。</text>
-          <button class="photo-link" bindtap="showCabinetPhoto">查看柜体实物图 <text>↗</text></button>
+          <h1 id="cabinet-title" class="hero-title">螺丝柜管理</h1>
+          <p class="hero-detail">按规格搜索，或从柜面找到对应抽屉。</p>
+          <button class="secondary photo-link" bindtap="showCabinetPhoto">查看柜体实物图 <text aria-hidden="true">↗</text></button>
         </view>
-        <image class="hero-photo" src="/assets/cabinet.jpg" mode="aspectFill"></image>
-      </view>
+      </section>
 
       <view class="tabs">
         <button tt:for="{{tabs}}" tt:key="id" class="{{item.css}}" data-tab="{{item.id}}" bindtap="setTab">{{item.label}}</button>
@@ -73,7 +73,7 @@
         <view class="metrics">
           <button tt:for="{{metrics}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" bindtap="setFilter">
             <text class="metric-label"><text class="dot"></text>{{item.value}}</text>
-            <text class="metric-number">{{item.count}} <text class="metric-unit">种</text></text>
+            <text class="metric-number">{{item.count}}<text class="metric-unit">种</text></text>
           </button>
         </view>
         <view class="layout">
@@ -83,7 +83,7 @@
               <text class="section-tag">5 列 × 15 层</text>
             </view>
             <view class="search">
-              <text class="search-mark">⌕</text>
+              <text class="search-mark" aria-hidden="true"></text>
               <input value="{{query}}" bindinput="search" placeholder="搜索规格、类型或抽屉号" aria-label="搜索规格、类型或抽屉号"/>
               <button tt:if="{{query}}" class="bare" bindtap="clearSearch">清除</button>
             </view>
@@ -227,7 +227,7 @@
   <scroll-view scroll-y="true" class="panel photo-panel" catchtap="noop">
     <view class="panel-inner">
       <view class="section-heading"><text class="section-title">柜体实物图</text><button class="close" bindtap="closePhoto" aria-label="关闭照片">×</button></view>
-      <image class="photo" src="/assets/cabinet.jpg" mode="widthFix"></image>
+      <image class="photo" src="/assets/cabinet.jpg" mode="widthFix" alt="机械组螺丝柜的抽屉布局"></image>
     </view>
   </scroll-view>
 </view>

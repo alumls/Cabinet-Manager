@@ -69,6 +69,8 @@ const webFiles = new Map([
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
   ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
+  ['/assets/Geist-Variable.woff2', ['font/woff2', './web/fonts/Geist-Variable.woff2']],
+  ['/assets/GeistMono-Variable.woff2', ['font/woff2', './web/fonts/GeistMono-Variable.woff2']],
   ['/assets/cabinet.jpg', ['image/jpeg', './web/cabinet.jpg']]
 ])
 
@@ -174,7 +176,7 @@ const server = createServer(async (req, res) => {
       const [type, filename] = webFiles.get(url.pathname)
       const payload = readFileSync(new URL(filename, import.meta.url))
       return res.writeHead(200, {
-        'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8',
+        'Content-Type': type.startsWith('text/') ? type + '; charset=utf-8' : type,
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
       }).end(payload)
     }
