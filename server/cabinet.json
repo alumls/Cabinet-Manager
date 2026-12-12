@@ -1,0 +1,1961 @@
+[
+  {
+    "id": "A1",
+    "label": "螺母M2 M2.5",
+    "parts": [
+      {
+        "id": "A1:螺母:M2",
+        "kind": "螺母",
+        "spec": "M2"
+      },
+      {
+        "id": "A1:螺母:M2.5",
+        "kind": "螺母",
+        "spec": "M2.5"
+      }
+    ]
+  },
+  {
+    "id": "B1",
+    "label": "螺母M3",
+    "parts": [
+      {
+        "id": "B1:螺母:M3",
+        "kind": "螺母",
+        "spec": "M3"
+      }
+    ]
+  },
+  {
+    "id": "C1",
+    "label": "螺母M4",
+    "parts": [
+      {
+        "id": "C1:螺母:M4",
+        "kind": "螺母",
+        "spec": "M4"
+      }
+    ]
+  },
+  {
+    "id": "D1",
+    "label": "螺母M5",
+    "parts": [
+      {
+        "id": "D1:螺母:M5",
+        "kind": "螺母",
+        "spec": "M5"
+      }
+    ]
+  },
+  {
+    "id": "E1",
+    "label": "螺母M6",
+    "parts": [
+      {
+        "id": "E1:螺母:M6",
+        "kind": "螺母",
+        "spec": "M6"
+      }
+    ]
+  },
+  {
+    "id": "A2",
+    "label": "杯头 HM2x3 HM2x4 HM2x5",
+    "parts": [
+      {
+        "id": "A2:杯头:HM2x3",
+        "kind": "杯头",
+        "spec": "HM2x3"
+      },
+      {
+        "id": "A2:杯头:HM2x4",
+        "kind": "杯头",
+        "spec": "HM2x4"
+      },
+      {
+        "id": "A2:杯头:HM2x5",
+        "kind": "杯头",
+        "spec": "HM2x5"
+      }
+    ]
+  },
+  {
+    "id": "B2",
+    "label": "杯头 HM3x4 HM3x5 HM3x6",
+    "parts": [
+      {
+        "id": "B2:杯头:HM3x4",
+        "kind": "杯头",
+        "spec": "HM3x4"
+      },
+      {
+        "id": "B2:杯头:HM3x5",
+        "kind": "杯头",
+        "spec": "HM3x5"
+      },
+      {
+        "id": "B2:杯头:HM3x6",
+        "kind": "杯头",
+        "spec": "HM3x6"
+      }
+    ]
+  },
+  {
+    "id": "C2",
+    "label": "杯头 HM4x5 HM4x6 HM4x8",
+    "parts": [
+      {
+        "id": "C2:杯头:HM4x5",
+        "kind": "杯头",
+        "spec": "HM4x5"
+      },
+      {
+        "id": "C2:杯头:HM4x6",
+        "kind": "杯头",
+        "spec": "HM4x6"
+      },
+      {
+        "id": "C2:杯头:HM4x8",
+        "kind": "杯头",
+        "spec": "HM4x8"
+      }
+    ]
+  },
+  {
+    "id": "D2",
+    "label": "杯头 HM5x6 HM5x8 HM5x10",
+    "parts": [
+      {
+        "id": "D2:杯头:HM5x6",
+        "kind": "杯头",
+        "spec": "HM5x6"
+      },
+      {
+        "id": "D2:杯头:HM5x8",
+        "kind": "杯头",
+        "spec": "HM5x8"
+      },
+      {
+        "id": "D2:杯头:HM5x10",
+        "kind": "杯头",
+        "spec": "HM5x10"
+      }
+    ]
+  },
+  {
+    "id": "E2",
+    "label": "杯头 HM6x8 HM6x10 HM6x12",
+    "parts": [
+      {
+        "id": "E2:杯头:HM6x8",
+        "kind": "杯头",
+        "spec": "HM6x8"
+      },
+      {
+        "id": "E2:杯头:HM6x10",
+        "kind": "杯头",
+        "spec": "HM6x10"
+      },
+      {
+        "id": "E2:杯头:HM6x12",
+        "kind": "杯头",
+        "spec": "HM6x12"
+      }
+    ]
+  },
+  {
+    "id": "A3",
+    "label": "杯头 HM2x6 HM2x7 HM2x8",
+    "parts": [
+      {
+        "id": "A3:杯头:HM2x6",
+        "kind": "杯头",
+        "spec": "HM2x6"
+      },
+      {
+        "id": "A3:杯头:HM2x7",
+        "kind": "杯头",
+        "spec": "HM2x7"
+      },
+      {
+        "id": "A3:杯头:HM2x8",
+        "kind": "杯头",
+        "spec": "HM2x8"
+      }
+    ]
+  },
+  {
+    "id": "B3",
+    "label": "杯头 HM3x7 HM3x8 HM3x10",
+    "parts": [
+      {
+        "id": "B3:杯头:HM3x7",
+        "kind": "杯头",
+        "spec": "HM3x7"
+      },
+      {
+        "id": "B3:杯头:HM3x8",
+        "kind": "杯头",
+        "spec": "HM3x8"
+      },
+      {
+        "id": "B3:杯头:HM3x10",
+        "kind": "杯头",
+        "spec": "HM3x10"
+      }
+    ]
+  },
+  {
+    "id": "C3",
+    "label": "杯头 HM4x10 HM4x12 HM4x14",
+    "parts": [
+      {
+        "id": "C3:杯头:HM4x10",
+        "kind": "杯头",
+        "spec": "HM4x10"
+      },
+      {
+        "id": "C3:杯头:HM4x12",
+        "kind": "杯头",
+        "spec": "HM4x12"
+      },
+      {
+        "id": "C3:杯头:HM4x14",
+        "kind": "杯头",
+        "spec": "HM4x14"
+      }
+    ]
+  },
+  {
+    "id": "D3",
+    "label": "杯头 HM5x12 HM5x14 HM5x16",
+    "parts": [
+      {
+        "id": "D3:杯头:HM5x12",
+        "kind": "杯头",
+        "spec": "HM5x12"
+      },
+      {
+        "id": "D3:杯头:HM5x14",
+        "kind": "杯头",
+        "spec": "HM5x14"
+      },
+      {
+        "id": "D3:杯头:HM5x16",
+        "kind": "杯头",
+        "spec": "HM5x16"
+      }
+    ]
+  },
+  {
+    "id": "E3",
+    "label": "杯头 HM6x14 HM6x16 HM6x18",
+    "parts": [
+      {
+        "id": "E3:杯头:HM6x14",
+        "kind": "杯头",
+        "spec": "HM6x14"
+      },
+      {
+        "id": "E3:杯头:HM6x16",
+        "kind": "杯头",
+        "spec": "HM6x16"
+      },
+      {
+        "id": "E3:杯头:HM6x18",
+        "kind": "杯头",
+        "spec": "HM6x18"
+      }
+    ]
+  },
+  {
+    "id": "A4",
+    "label": "杯头 HM2x10 HM2x12 HM2x14",
+    "parts": [
+      {
+        "id": "A4:杯头:HM2x10",
+        "kind": "杯头",
+        "spec": "HM2x10"
+      },
+      {
+        "id": "A4:杯头:HM2x12",
+        "kind": "杯头",
+        "spec": "HM2x12"
+      },
+      {
+        "id": "A4:杯头:HM2x14",
+        "kind": "杯头",
+        "spec": "HM2x14"
+      }
+    ]
+  },
+  {
+    "id": "B4",
+    "label": "杯头 HM3x12 HM3x14 HM3x16",
+    "parts": [
+      {
+        "id": "B4:杯头:HM3x12",
+        "kind": "杯头",
+        "spec": "HM3x12"
+      },
+      {
+        "id": "B4:杯头:HM3x14",
+        "kind": "杯头",
+        "spec": "HM3x14"
+      },
+      {
+        "id": "B4:杯头:HM3x16",
+        "kind": "杯头",
+        "spec": "HM3x16"
+      }
+    ]
+  },
+  {
+    "id": "C4",
+    "label": "杯头 HM4x16 HM4x18 HM4x20",
+    "parts": [
+      {
+        "id": "C4:杯头:HM4x16",
+        "kind": "杯头",
+        "spec": "HM4x16"
+      },
+      {
+        "id": "C4:杯头:HM4x18",
+        "kind": "杯头",
+        "spec": "HM4x18"
+      },
+      {
+        "id": "C4:杯头:HM4x20",
+        "kind": "杯头",
+        "spec": "HM4x20"
+      }
+    ]
+  },
+  {
+    "id": "D4",
+    "label": "杯头 HM5x18 HM5x20 HM5x22",
+    "parts": [
+      {
+        "id": "D4:杯头:HM5x18",
+        "kind": "杯头",
+        "spec": "HM5x18"
+      },
+      {
+        "id": "D4:杯头:HM5x20",
+        "kind": "杯头",
+        "spec": "HM5x20"
+      },
+      {
+        "id": "D4:杯头:HM5x22",
+        "kind": "杯头",
+        "spec": "HM5x22"
+      }
+    ]
+  },
+  {
+    "id": "E4",
+    "label": "杯头 HM6x20 HM6x25 HM6x30",
+    "parts": [
+      {
+        "id": "E4:杯头:HM6x20",
+        "kind": "杯头",
+        "spec": "HM6x20"
+      },
+      {
+        "id": "E4:杯头:HM6x25",
+        "kind": "杯头",
+        "spec": "HM6x25"
+      },
+      {
+        "id": "E4:杯头:HM6x30",
+        "kind": "杯头",
+        "spec": "HM6x30"
+      }
+    ]
+  },
+  {
+    "id": "A5",
+    "label": "杯头 HM2x16 HM2x18 HM2x20",
+    "parts": [
+      {
+        "id": "A5:杯头:HM2x16",
+        "kind": "杯头",
+        "spec": "HM2x16"
+      },
+      {
+        "id": "A5:杯头:HM2x18",
+        "kind": "杯头",
+        "spec": "HM2x18"
+      },
+      {
+        "id": "A5:杯头:HM2x20",
+        "kind": "杯头",
+        "spec": "HM2x20"
+      }
+    ]
+  },
+  {
+    "id": "B5",
+    "label": "杯头 HM3x18 HM3x20 HM3x22",
+    "parts": [
+      {
+        "id": "B5:杯头:HM3x18",
+        "kind": "杯头",
+        "spec": "HM3x18"
+      },
+      {
+        "id": "B5:杯头:HM3x20",
+        "kind": "杯头",
+        "spec": "HM3x20"
+      },
+      {
+        "id": "B5:杯头:HM3x22",
+        "kind": "杯头",
+        "spec": "HM3x22"
+      }
+    ]
+  },
+  {
+    "id": "C5",
+    "label": "杯头 HM4x22 HM4x25 HM4x30",
+    "parts": [
+      {
+        "id": "C5:杯头:HM4x22",
+        "kind": "杯头",
+        "spec": "HM4x22"
+      },
+      {
+        "id": "C5:杯头:HM4x25",
+        "kind": "杯头",
+        "spec": "HM4x25"
+      },
+      {
+        "id": "C5:杯头:HM4x30",
+        "kind": "杯头",
+        "spec": "HM4x30"
+      }
+    ]
+  },
+  {
+    "id": "D5",
+    "label": "杯头 HM5x25 HM5x30 HM5x35",
+    "parts": [
+      {
+        "id": "D5:杯头:HM5x25",
+        "kind": "杯头",
+        "spec": "HM5x25"
+      },
+      {
+        "id": "D5:杯头:HM5x30",
+        "kind": "杯头",
+        "spec": "HM5x30"
+      },
+      {
+        "id": "D5:杯头:HM5x35",
+        "kind": "杯头",
+        "spec": "HM5x35"
+      }
+    ]
+  },
+  {
+    "id": "E5",
+    "label": "杯头 HM6x35 HM6x40 HM6x45",
+    "parts": [
+      {
+        "id": "E5:杯头:HM6x35",
+        "kind": "杯头",
+        "spec": "HM6x35"
+      },
+      {
+        "id": "E5:杯头:HM6x40",
+        "kind": "杯头",
+        "spec": "HM6x40"
+      },
+      {
+        "id": "E5:杯头:HM6x45",
+        "kind": "杯头",
+        "spec": "HM6x45"
+      }
+    ]
+  },
+  {
+    "id": "A6",
+    "label": "杯头 HM2x25 杯头 HM2.5x4 HM2.5x5",
+    "parts": [
+      {
+        "id": "A6:杯头:HM2x25",
+        "kind": "杯头",
+        "spec": "HM2x25"
+      },
+      {
+        "id": "A6:杯头:HM2.5x4",
+        "kind": "杯头",
+        "spec": "HM2.5x4"
+      },
+      {
+        "id": "A6:杯头:HM2.5x5",
+        "kind": "杯头",
+        "spec": "HM2.5x5"
+      }
+    ]
+  },
+  {
+    "id": "B6",
+    "label": "杯头 HM3x25 HM3x30 HM3x32",
+    "parts": [
+      {
+        "id": "B6:杯头:HM3x25",
+        "kind": "杯头",
+        "spec": "HM3x25"
+      },
+      {
+        "id": "B6:杯头:HM3x30",
+        "kind": "杯头",
+        "spec": "HM3x30"
+      },
+      {
+        "id": "B6:杯头:HM3x32",
+        "kind": "杯头",
+        "spec": "HM3x32"
+      }
+    ]
+  },
+  {
+    "id": "C6",
+    "label": "杯头 HM4x35 HM4x40 HM4x45",
+    "parts": [
+      {
+        "id": "C6:杯头:HM4x35",
+        "kind": "杯头",
+        "spec": "HM4x35"
+      },
+      {
+        "id": "C6:杯头:HM4x40",
+        "kind": "杯头",
+        "spec": "HM4x40"
+      },
+      {
+        "id": "C6:杯头:HM4x45",
+        "kind": "杯头",
+        "spec": "HM4x45"
+      }
+    ]
+  },
+  {
+    "id": "D6",
+    "label": "杯头 HM5x40 HM5x45 HM5x50",
+    "parts": [
+      {
+        "id": "D6:杯头:HM5x40",
+        "kind": "杯头",
+        "spec": "HM5x40"
+      },
+      {
+        "id": "D6:杯头:HM5x45",
+        "kind": "杯头",
+        "spec": "HM5x45"
+      },
+      {
+        "id": "D6:杯头:HM5x50",
+        "kind": "杯头",
+        "spec": "HM5x50"
+      }
+    ]
+  },
+  {
+    "id": "E6",
+    "label": "杯头 HM6x50 HM6x55 HM6x60",
+    "parts": [
+      {
+        "id": "E6:杯头:HM6x50",
+        "kind": "杯头",
+        "spec": "HM6x50"
+      },
+      {
+        "id": "E6:杯头:HM6x55",
+        "kind": "杯头",
+        "spec": "HM6x55"
+      },
+      {
+        "id": "E6:杯头:HM6x60",
+        "kind": "杯头",
+        "spec": "HM6x60"
+      }
+    ]
+  },
+  {
+    "id": "A7",
+    "label": "杯头 HM2.5x6 HM2.5x8 HM2.5x10",
+    "parts": [
+      {
+        "id": "A7:杯头:HM2.5x6",
+        "kind": "杯头",
+        "spec": "HM2.5x6"
+      },
+      {
+        "id": "A7:杯头:HM2.5x8",
+        "kind": "杯头",
+        "spec": "HM2.5x8"
+      },
+      {
+        "id": "A7:杯头:HM2.5x10",
+        "kind": "杯头",
+        "spec": "HM2.5x10"
+      }
+    ]
+  },
+  {
+    "id": "B7",
+    "label": "杯头 HM3x35 HM3x40 HM3x45",
+    "parts": [
+      {
+        "id": "B7:杯头:HM3x35",
+        "kind": "杯头",
+        "spec": "HM3x35"
+      },
+      {
+        "id": "B7:杯头:HM3x40",
+        "kind": "杯头",
+        "spec": "HM3x40"
+      },
+      {
+        "id": "B7:杯头:HM3x45",
+        "kind": "杯头",
+        "spec": "HM3x45"
+      }
+    ]
+  },
+  {
+    "id": "C7",
+    "label": "杯头 HM4x50 HM4x60",
+    "parts": [
+      {
+        "id": "C7:杯头:HM4x50",
+        "kind": "杯头",
+        "spec": "HM4x50"
+      },
+      {
+        "id": "C7:杯头:HM4x60",
+        "kind": "杯头",
+        "spec": "HM4x60"
+      }
+    ]
+  },
+  {
+    "id": "D7",
+    "label": "杯头 HM5x55 HM5x60 HM5x65",
+    "parts": [
+      {
+        "id": "D7:杯头:HM5x55",
+        "kind": "杯头",
+        "spec": "HM5x55"
+      },
+      {
+        "id": "D7:杯头:HM5x60",
+        "kind": "杯头",
+        "spec": "HM5x60"
+      },
+      {
+        "id": "D7:杯头:HM5x65",
+        "kind": "杯头",
+        "spec": "HM5x65"
+      }
+    ]
+  },
+  {
+    "id": "E7",
+    "label": "杯头 HM6x65 HM6x70",
+    "parts": [
+      {
+        "id": "E7:杯头:HM6x65",
+        "kind": "杯头",
+        "spec": "HM6x65"
+      },
+      {
+        "id": "E7:杯头:HM6x70",
+        "kind": "杯头",
+        "spec": "HM6x70"
+      }
+    ]
+  },
+  {
+    "id": "A8",
+    "label": "杯头 HM2.5x12 HM2.5x14 HM2.5x16",
+    "parts": [
+      {
+        "id": "A8:杯头:HM2.5x12",
+        "kind": "杯头",
+        "spec": "HM2.5x12"
+      },
+      {
+        "id": "A8:杯头:HM2.5x14",
+        "kind": "杯头",
+        "spec": "HM2.5x14"
+      },
+      {
+        "id": "A8:杯头:HM2.5x16",
+        "kind": "杯头",
+        "spec": "HM2.5x16"
+      }
+    ]
+  },
+  {
+    "id": "B8",
+    "label": "杯头 HM3x50 沉头 M3x4 M3x5 M3x6 M3x8",
+    "parts": [
+      {
+        "id": "B8:杯头:HM3x50",
+        "kind": "杯头",
+        "spec": "HM3x50"
+      },
+      {
+        "id": "B8:沉头:M3x4",
+        "kind": "沉头",
+        "spec": "M3x4"
+      },
+      {
+        "id": "B8:沉头:M3x5",
+        "kind": "沉头",
+        "spec": "M3x5"
+      },
+      {
+        "id": "B8:沉头:M3x6",
+        "kind": "沉头",
+        "spec": "M3x6"
+      },
+      {
+        "id": "B8:沉头:M3x8",
+        "kind": "沉头",
+        "spec": "M3x8"
+      }
+    ]
+  },
+  {
+    "id": "C8",
+    "label": "沉头 M4x5 M4x6 M4x8 M4x10 M4x12 M4x14",
+    "parts": [
+      {
+        "id": "C8:沉头:M4x5",
+        "kind": "沉头",
+        "spec": "M4x5"
+      },
+      {
+        "id": "C8:沉头:M4x6",
+        "kind": "沉头",
+        "spec": "M4x6"
+      },
+      {
+        "id": "C8:沉头:M4x8",
+        "kind": "沉头",
+        "spec": "M4x8"
+      },
+      {
+        "id": "C8:沉头:M4x10",
+        "kind": "沉头",
+        "spec": "M4x10"
+      },
+      {
+        "id": "C8:沉头:M4x12",
+        "kind": "沉头",
+        "spec": "M4x12"
+      },
+      {
+        "id": "C8:沉头:M4x14",
+        "kind": "沉头",
+        "spec": "M4x14"
+      }
+    ]
+  },
+  {
+    "id": "D8",
+    "label": "杯头 HM5x70",
+    "parts": [
+      {
+        "id": "D8:杯头:HM5x70",
+        "kind": "杯头",
+        "spec": "HM5x70"
+      }
+    ]
+  },
+  {
+    "id": "E8",
+    "label": "沉头 M2.5x35 M2.5x40 M2.5x45 M2.5x50 元杯 M2x3 M2x4",
+    "parts": [
+      {
+        "id": "E8:沉头:M2.5x35",
+        "kind": "沉头",
+        "spec": "M2.5x35"
+      },
+      {
+        "id": "E8:沉头:M2.5x40",
+        "kind": "沉头",
+        "spec": "M2.5x40"
+      },
+      {
+        "id": "E8:沉头:M2.5x45",
+        "kind": "沉头",
+        "spec": "M2.5x45"
+      },
+      {
+        "id": "E8:沉头:M2.5x50",
+        "kind": "沉头",
+        "spec": "M2.5x50"
+      },
+      {
+        "id": "E8:元杯:M2x3",
+        "kind": "元杯",
+        "spec": "M2x3"
+      },
+      {
+        "id": "E8:元杯:M2x4",
+        "kind": "元杯",
+        "spec": "M2x4"
+      }
+    ]
+  },
+  {
+    "id": "A9",
+    "label": "杯头 HM2.5x18 HM2.5x20 HM2.5x25",
+    "parts": [
+      {
+        "id": "A9:杯头:HM2.5x18",
+        "kind": "杯头",
+        "spec": "HM2.5x18"
+      },
+      {
+        "id": "A9:杯头:HM2.5x20",
+        "kind": "杯头",
+        "spec": "HM2.5x20"
+      },
+      {
+        "id": "A9:杯头:HM2.5x25",
+        "kind": "杯头",
+        "spec": "HM2.5x25"
+      }
+    ]
+  },
+  {
+    "id": "B9",
+    "label": "沉头 M3x10 M3x12 M3x14 M3x15 M3x16 M3x18",
+    "parts": [
+      {
+        "id": "B9:沉头:M3x10",
+        "kind": "沉头",
+        "spec": "M3x10"
+      },
+      {
+        "id": "B9:沉头:M3x12",
+        "kind": "沉头",
+        "spec": "M3x12"
+      },
+      {
+        "id": "B9:沉头:M3x14",
+        "kind": "沉头",
+        "spec": "M3x14"
+      },
+      {
+        "id": "B9:沉头:M3x15",
+        "kind": "沉头",
+        "spec": "M3x15"
+      },
+      {
+        "id": "B9:沉头:M3x16",
+        "kind": "沉头",
+        "spec": "M3x16"
+      },
+      {
+        "id": "B9:沉头:M3x18",
+        "kind": "沉头",
+        "spec": "M3x18"
+      }
+    ]
+  },
+  {
+    "id": "C9",
+    "label": "沉头 M4x16 M4x18 M4x20 M4x25 M4x30 M4x35",
+    "parts": [
+      {
+        "id": "C9:沉头:M4x16",
+        "kind": "沉头",
+        "spec": "M4x16"
+      },
+      {
+        "id": "C9:沉头:M4x18",
+        "kind": "沉头",
+        "spec": "M4x18"
+      },
+      {
+        "id": "C9:沉头:M4x20",
+        "kind": "沉头",
+        "spec": "M4x20"
+      },
+      {
+        "id": "C9:沉头:M4x25",
+        "kind": "沉头",
+        "spec": "M4x25"
+      },
+      {
+        "id": "C9:沉头:M4x30",
+        "kind": "沉头",
+        "spec": "M4x30"
+      },
+      {
+        "id": "C9:沉头:M4x35",
+        "kind": "沉头",
+        "spec": "M4x35"
+      }
+    ]
+  },
+  {
+    "id": "D9",
+    "label": "沉头 M5x6 M5x8 M5x10 M5x12 M5x14 M5x16",
+    "parts": [
+      {
+        "id": "D9:沉头:M5x6",
+        "kind": "沉头",
+        "spec": "M5x6"
+      },
+      {
+        "id": "D9:沉头:M5x8",
+        "kind": "沉头",
+        "spec": "M5x8"
+      },
+      {
+        "id": "D9:沉头:M5x10",
+        "kind": "沉头",
+        "spec": "M5x10"
+      },
+      {
+        "id": "D9:沉头:M5x12",
+        "kind": "沉头",
+        "spec": "M5x12"
+      },
+      {
+        "id": "D9:沉头:M5x14",
+        "kind": "沉头",
+        "spec": "M5x14"
+      },
+      {
+        "id": "D9:沉头:M5x16",
+        "kind": "沉头",
+        "spec": "M5x16"
+      }
+    ]
+  },
+  {
+    "id": "E9",
+    "label": "元杯 M2x5 M2x6 M2x7 M2x8 M2x10 M2x12",
+    "parts": [
+      {
+        "id": "E9:元杯:M2x5",
+        "kind": "元杯",
+        "spec": "M2x5"
+      },
+      {
+        "id": "E9:元杯:M2x6",
+        "kind": "元杯",
+        "spec": "M2x6"
+      },
+      {
+        "id": "E9:元杯:M2x7",
+        "kind": "元杯",
+        "spec": "M2x7"
+      },
+      {
+        "id": "E9:元杯:M2x8",
+        "kind": "元杯",
+        "spec": "M2x8"
+      },
+      {
+        "id": "E9:元杯:M2x10",
+        "kind": "元杯",
+        "spec": "M2x10"
+      },
+      {
+        "id": "E9:元杯:M2x12",
+        "kind": "元杯",
+        "spec": "M2x12"
+      }
+    ]
+  },
+  {
+    "id": "A10",
+    "label": "沉头 M2x3 M2x4 M2x5 M2x6 M2x7 M2x8",
+    "parts": [
+      {
+        "id": "A10:沉头:M2x3",
+        "kind": "沉头",
+        "spec": "M2x3"
+      },
+      {
+        "id": "A10:沉头:M2x4",
+        "kind": "沉头",
+        "spec": "M2x4"
+      },
+      {
+        "id": "A10:沉头:M2x5",
+        "kind": "沉头",
+        "spec": "M2x5"
+      },
+      {
+        "id": "A10:沉头:M2x6",
+        "kind": "沉头",
+        "spec": "M2x6"
+      },
+      {
+        "id": "A10:沉头:M2x7",
+        "kind": "沉头",
+        "spec": "M2x7"
+      },
+      {
+        "id": "A10:沉头:M2x8",
+        "kind": "沉头",
+        "spec": "M2x8"
+      }
+    ]
+  },
+  {
+    "id": "B10",
+    "label": "沉头 M3x20 M3x25 M3x30 M3x35 M3x40 M3x45",
+    "parts": [
+      {
+        "id": "B10:沉头:M3x20",
+        "kind": "沉头",
+        "spec": "M3x20"
+      },
+      {
+        "id": "B10:沉头:M3x25",
+        "kind": "沉头",
+        "spec": "M3x25"
+      },
+      {
+        "id": "B10:沉头:M3x30",
+        "kind": "沉头",
+        "spec": "M3x30"
+      },
+      {
+        "id": "B10:沉头:M3x35",
+        "kind": "沉头",
+        "spec": "M3x35"
+      },
+      {
+        "id": "B10:沉头:M3x40",
+        "kind": "沉头",
+        "spec": "M3x40"
+      },
+      {
+        "id": "B10:沉头:M3x45",
+        "kind": "沉头",
+        "spec": "M3x45"
+      }
+    ]
+  },
+  {
+    "id": "C10",
+    "label": "沉头 M4x40 M4x45 M4x50",
+    "parts": [
+      {
+        "id": "C10:沉头:M4x40",
+        "kind": "沉头",
+        "spec": "M4x40"
+      },
+      {
+        "id": "C10:沉头:M4x45",
+        "kind": "沉头",
+        "spec": "M4x45"
+      },
+      {
+        "id": "C10:沉头:M4x50",
+        "kind": "沉头",
+        "spec": "M4x50"
+      }
+    ]
+  },
+  {
+    "id": "D10",
+    "label": "沉头 M5x18 M5x20 M5x25 M5x30 M5x35 M5x40",
+    "parts": [
+      {
+        "id": "D10:沉头:M5x18",
+        "kind": "沉头",
+        "spec": "M5x18"
+      },
+      {
+        "id": "D10:沉头:M5x20",
+        "kind": "沉头",
+        "spec": "M5x20"
+      },
+      {
+        "id": "D10:沉头:M5x25",
+        "kind": "沉头",
+        "spec": "M5x25"
+      },
+      {
+        "id": "D10:沉头:M5x30",
+        "kind": "沉头",
+        "spec": "M5x30"
+      },
+      {
+        "id": "D10:沉头:M5x35",
+        "kind": "沉头",
+        "spec": "M5x35"
+      },
+      {
+        "id": "D10:沉头:M5x40",
+        "kind": "沉头",
+        "spec": "M5x40"
+      }
+    ]
+  },
+  {
+    "id": "E10",
+    "label": "元杯 M2x14 M2x16 M2x18 M2x20 M2x25 M2x30",
+    "parts": [
+      {
+        "id": "E10:元杯:M2x14",
+        "kind": "元杯",
+        "spec": "M2x14"
+      },
+      {
+        "id": "E10:元杯:M2x16",
+        "kind": "元杯",
+        "spec": "M2x16"
+      },
+      {
+        "id": "E10:元杯:M2x18",
+        "kind": "元杯",
+        "spec": "M2x18"
+      },
+      {
+        "id": "E10:元杯:M2x20",
+        "kind": "元杯",
+        "spec": "M2x20"
+      },
+      {
+        "id": "E10:元杯:M2x25",
+        "kind": "元杯",
+        "spec": "M2x25"
+      },
+      {
+        "id": "E10:元杯:M2x30",
+        "kind": "元杯",
+        "spec": "M2x30"
+      }
+    ]
+  },
+  {
+    "id": "A11",
+    "label": "沉头 M2x9 M2x10 M2x12 M2x14 M2x15 M2x16",
+    "parts": [
+      {
+        "id": "A11:沉头:M2x9",
+        "kind": "沉头",
+        "spec": "M2x9"
+      },
+      {
+        "id": "A11:沉头:M2x10",
+        "kind": "沉头",
+        "spec": "M2x10"
+      },
+      {
+        "id": "A11:沉头:M2x12",
+        "kind": "沉头",
+        "spec": "M2x12"
+      },
+      {
+        "id": "A11:沉头:M2x14",
+        "kind": "沉头",
+        "spec": "M2x14"
+      },
+      {
+        "id": "A11:沉头:M2x15",
+        "kind": "沉头",
+        "spec": "M2x15"
+      },
+      {
+        "id": "A11:沉头:M2x16",
+        "kind": "沉头",
+        "spec": "M2x16"
+      }
+    ]
+  },
+  {
+    "id": "B11",
+    "label": "沉头 M3x50 元杯 M3x5 M3x6 M3x8 M3x10 M3x12",
+    "parts": [
+      {
+        "id": "B11:沉头:M3x50",
+        "kind": "沉头",
+        "spec": "M3x50"
+      },
+      {
+        "id": "B11:元杯:M3x5",
+        "kind": "元杯",
+        "spec": "M3x5"
+      },
+      {
+        "id": "B11:元杯:M3x6",
+        "kind": "元杯",
+        "spec": "M3x6"
+      },
+      {
+        "id": "B11:元杯:M3x8",
+        "kind": "元杯",
+        "spec": "M3x8"
+      },
+      {
+        "id": "B11:元杯:M3x10",
+        "kind": "元杯",
+        "spec": "M3x10"
+      },
+      {
+        "id": "B11:元杯:M3x12",
+        "kind": "元杯",
+        "spec": "M3x12"
+      }
+    ]
+  },
+  {
+    "id": "C11",
+    "label": "元杯 M4x6 M4x8 M4x10 M4x12 M4x16 M4x20",
+    "parts": [
+      {
+        "id": "C11:元杯:M4x6",
+        "kind": "元杯",
+        "spec": "M4x6"
+      },
+      {
+        "id": "C11:元杯:M4x8",
+        "kind": "元杯",
+        "spec": "M4x8"
+      },
+      {
+        "id": "C11:元杯:M4x10",
+        "kind": "元杯",
+        "spec": "M4x10"
+      },
+      {
+        "id": "C11:元杯:M4x12",
+        "kind": "元杯",
+        "spec": "M4x12"
+      },
+      {
+        "id": "C11:元杯:M4x16",
+        "kind": "元杯",
+        "spec": "M4x16"
+      },
+      {
+        "id": "C11:元杯:M4x20",
+        "kind": "元杯",
+        "spec": "M4x20"
+      }
+    ]
+  },
+  {
+    "id": "D11",
+    "label": "沉头 M5x45 M5x50",
+    "parts": [
+      {
+        "id": "D11:沉头:M5x45",
+        "kind": "沉头",
+        "spec": "M5x45"
+      },
+      {
+        "id": "D11:沉头:M5x50",
+        "kind": "沉头",
+        "spec": "M5x50"
+      }
+    ]
+  },
+  {
+    "id": "E11",
+    "label": "元杯 M2.5x3 M2.5x4 M2.5x5 M2.5x6 M2.5x8 M2.5x10",
+    "parts": [
+      {
+        "id": "E11:元杯:M2.5x3",
+        "kind": "元杯",
+        "spec": "M2.5x3"
+      },
+      {
+        "id": "E11:元杯:M2.5x4",
+        "kind": "元杯",
+        "spec": "M2.5x4"
+      },
+      {
+        "id": "E11:元杯:M2.5x5",
+        "kind": "元杯",
+        "spec": "M2.5x5"
+      },
+      {
+        "id": "E11:元杯:M2.5x6",
+        "kind": "元杯",
+        "spec": "M2.5x6"
+      },
+      {
+        "id": "E11:元杯:M2.5x8",
+        "kind": "元杯",
+        "spec": "M2.5x8"
+      },
+      {
+        "id": "E11:元杯:M2.5x10",
+        "kind": "元杯",
+        "spec": "M2.5x10"
+      }
+    ]
+  },
+  {
+    "id": "A12",
+    "label": "沉头 M2x18 M2x20 M2x22 M2x25 M2x30 M2x35",
+    "parts": [
+      {
+        "id": "A12:沉头:M2x18",
+        "kind": "沉头",
+        "spec": "M2x18"
+      },
+      {
+        "id": "A12:沉头:M2x20",
+        "kind": "沉头",
+        "spec": "M2x20"
+      },
+      {
+        "id": "A12:沉头:M2x22",
+        "kind": "沉头",
+        "spec": "M2x22"
+      },
+      {
+        "id": "A12:沉头:M2x25",
+        "kind": "沉头",
+        "spec": "M2x25"
+      },
+      {
+        "id": "A12:沉头:M2x30",
+        "kind": "沉头",
+        "spec": "M2x30"
+      },
+      {
+        "id": "A12:沉头:M2x35",
+        "kind": "沉头",
+        "spec": "M2x35"
+      }
+    ]
+  },
+  {
+    "id": "B12",
+    "label": "元杯 M3x14 M3x16 M3x18 M3x20 M3x25 M3x30",
+    "parts": [
+      {
+        "id": "B12:元杯:M3x14",
+        "kind": "元杯",
+        "spec": "M3x14"
+      },
+      {
+        "id": "B12:元杯:M3x16",
+        "kind": "元杯",
+        "spec": "M3x16"
+      },
+      {
+        "id": "B12:元杯:M3x18",
+        "kind": "元杯",
+        "spec": "M3x18"
+      },
+      {
+        "id": "B12:元杯:M3x20",
+        "kind": "元杯",
+        "spec": "M3x20"
+      },
+      {
+        "id": "B12:元杯:M3x25",
+        "kind": "元杯",
+        "spec": "M3x25"
+      },
+      {
+        "id": "B12:元杯:M3x30",
+        "kind": "元杯",
+        "spec": "M3x30"
+      }
+    ]
+  },
+  {
+    "id": "C12",
+    "label": "元杯 M4x25 M4x30 M4x35 M4x40 M4x45 M4x50",
+    "parts": [
+      {
+        "id": "C12:元杯:M4x25",
+        "kind": "元杯",
+        "spec": "M4x25"
+      },
+      {
+        "id": "C12:元杯:M4x30",
+        "kind": "元杯",
+        "spec": "M4x30"
+      },
+      {
+        "id": "C12:元杯:M4x35",
+        "kind": "元杯",
+        "spec": "M4x35"
+      },
+      {
+        "id": "C12:元杯:M4x40",
+        "kind": "元杯",
+        "spec": "M4x40"
+      },
+      {
+        "id": "C12:元杯:M4x45",
+        "kind": "元杯",
+        "spec": "M4x45"
+      },
+      {
+        "id": "C12:元杯:M4x50",
+        "kind": "元杯",
+        "spec": "M4x50"
+      }
+    ]
+  },
+  {
+    "id": "D12",
+    "label": "元杯 M5x6 M5x8 M5x10 M5x12 M5x14 M5x16",
+    "parts": [
+      {
+        "id": "D12:元杯:M5x6",
+        "kind": "元杯",
+        "spec": "M5x6"
+      },
+      {
+        "id": "D12:元杯:M5x8",
+        "kind": "元杯",
+        "spec": "M5x8"
+      },
+      {
+        "id": "D12:元杯:M5x10",
+        "kind": "元杯",
+        "spec": "M5x10"
+      },
+      {
+        "id": "D12:元杯:M5x12",
+        "kind": "元杯",
+        "spec": "M5x12"
+      },
+      {
+        "id": "D12:元杯:M5x14",
+        "kind": "元杯",
+        "spec": "M5x14"
+      },
+      {
+        "id": "D12:元杯:M5x16",
+        "kind": "元杯",
+        "spec": "M5x16"
+      }
+    ]
+  },
+  {
+    "id": "E12",
+    "label": "元杯 M2.5x12 M2.5x14 M2.5x16 M2.5x18 M2.5x20 M2.5x22",
+    "parts": [
+      {
+        "id": "E12:元杯:M2.5x12",
+        "kind": "元杯",
+        "spec": "M2.5x12"
+      },
+      {
+        "id": "E12:元杯:M2.5x14",
+        "kind": "元杯",
+        "spec": "M2.5x14"
+      },
+      {
+        "id": "E12:元杯:M2.5x16",
+        "kind": "元杯",
+        "spec": "M2.5x16"
+      },
+      {
+        "id": "E12:元杯:M2.5x18",
+        "kind": "元杯",
+        "spec": "M2.5x18"
+      },
+      {
+        "id": "E12:元杯:M2.5x20",
+        "kind": "元杯",
+        "spec": "M2.5x20"
+      },
+      {
+        "id": "E12:元杯:M2.5x22",
+        "kind": "元杯",
+        "spec": "M2.5x22"
+      }
+    ]
+  },
+  {
+    "id": "A13",
+    "label": "沉头 M2x40 沉头 M2.5x3 M2.5x4 M2.5x5 M2.5x6 M2.5x7",
+    "parts": [
+      {
+        "id": "A13:沉头:M2x40",
+        "kind": "沉头",
+        "spec": "M2x40"
+      },
+      {
+        "id": "A13:沉头:M2.5x3",
+        "kind": "沉头",
+        "spec": "M2.5x3"
+      },
+      {
+        "id": "A13:沉头:M2.5x4",
+        "kind": "沉头",
+        "spec": "M2.5x4"
+      },
+      {
+        "id": "A13:沉头:M2.5x5",
+        "kind": "沉头",
+        "spec": "M2.5x5"
+      },
+      {
+        "id": "A13:沉头:M2.5x6",
+        "kind": "沉头",
+        "spec": "M2.5x6"
+      },
+      {
+        "id": "A13:沉头:M2.5x7",
+        "kind": "沉头",
+        "spec": "M2.5x7"
+      }
+    ]
+  },
+  {
+    "id": "B13",
+    "label": "元杯 M3x35 M3x40 M3x45 M3x50",
+    "parts": [
+      {
+        "id": "B13:元杯:M3x35",
+        "kind": "元杯",
+        "spec": "M3x35"
+      },
+      {
+        "id": "B13:元杯:M3x40",
+        "kind": "元杯",
+        "spec": "M3x40"
+      },
+      {
+        "id": "B13:元杯:M3x45",
+        "kind": "元杯",
+        "spec": "M3x45"
+      },
+      {
+        "id": "B13:元杯:M3x50",
+        "kind": "元杯",
+        "spec": "M3x50"
+      }
+    ]
+  },
+  {
+    "id": "C13",
+    "label": "平头 CM4x5 CM4x6 CM4x8 CM4x10 CM4x12 CM4x14",
+    "parts": [
+      {
+        "id": "C13:平头:CM4x5",
+        "kind": "平头",
+        "spec": "CM4x5"
+      },
+      {
+        "id": "C13:平头:CM4x6",
+        "kind": "平头",
+        "spec": "CM4x6"
+      },
+      {
+        "id": "C13:平头:CM4x8",
+        "kind": "平头",
+        "spec": "CM4x8"
+      },
+      {
+        "id": "C13:平头:CM4x10",
+        "kind": "平头",
+        "spec": "CM4x10"
+      },
+      {
+        "id": "C13:平头:CM4x12",
+        "kind": "平头",
+        "spec": "CM4x12"
+      },
+      {
+        "id": "C13:平头:CM4x14",
+        "kind": "平头",
+        "spec": "CM4x14"
+      }
+    ]
+  },
+  {
+    "id": "D13",
+    "label": "元杯 M5x20 M5x25 M5x30 M5x35 M5x40 M5x45",
+    "parts": [
+      {
+        "id": "D13:元杯:M5x20",
+        "kind": "元杯",
+        "spec": "M5x20"
+      },
+      {
+        "id": "D13:元杯:M5x25",
+        "kind": "元杯",
+        "spec": "M5x25"
+      },
+      {
+        "id": "D13:元杯:M5x30",
+        "kind": "元杯",
+        "spec": "M5x30"
+      },
+      {
+        "id": "D13:元杯:M5x35",
+        "kind": "元杯",
+        "spec": "M5x35"
+      },
+      {
+        "id": "D13:元杯:M5x40",
+        "kind": "元杯",
+        "spec": "M5x40"
+      },
+      {
+        "id": "D13:元杯:M5x45",
+        "kind": "元杯",
+        "spec": "M5x45"
+      }
+    ]
+  },
+  {
+    "id": "E13",
+    "label": "元杯 M2.5x25 M2.5x30 平头 CM2x3 CM2x4 CM2x5 CM2x6",
+    "parts": [
+      {
+        "id": "E13:元杯:M2.5x25",
+        "kind": "元杯",
+        "spec": "M2.5x25"
+      },
+      {
+        "id": "E13:元杯:M2.5x30",
+        "kind": "元杯",
+        "spec": "M2.5x30"
+      },
+      {
+        "id": "E13:平头:CM2x3",
+        "kind": "平头",
+        "spec": "CM2x3"
+      },
+      {
+        "id": "E13:平头:CM2x4",
+        "kind": "平头",
+        "spec": "CM2x4"
+      },
+      {
+        "id": "E13:平头:CM2x5",
+        "kind": "平头",
+        "spec": "CM2x5"
+      },
+      {
+        "id": "E13:平头:CM2x6",
+        "kind": "平头",
+        "spec": "CM2x6"
+      }
+    ]
+  },
+  {
+    "id": "A14",
+    "label": "沉头 M2.5x8 M2.5x9 M2.5x10 M2.5x12 M2.5x14 M2.5x15",
+    "parts": [
+      {
+        "id": "A14:沉头:M2.5x8",
+        "kind": "沉头",
+        "spec": "M2.5x8"
+      },
+      {
+        "id": "A14:沉头:M2.5x9",
+        "kind": "沉头",
+        "spec": "M2.5x9"
+      },
+      {
+        "id": "A14:沉头:M2.5x10",
+        "kind": "沉头",
+        "spec": "M2.5x10"
+      },
+      {
+        "id": "A14:沉头:M2.5x12",
+        "kind": "沉头",
+        "spec": "M2.5x12"
+      },
+      {
+        "id": "A14:沉头:M2.5x14",
+        "kind": "沉头",
+        "spec": "M2.5x14"
+      },
+      {
+        "id": "A14:沉头:M2.5x15",
+        "kind": "沉头",
+        "spec": "M2.5x15"
+      }
+    ]
+  },
+  {
+    "id": "B14",
+    "label": "平头 CM3x4 CM3x5 CM3x6 CM3x8 CM3x10 CM3x12",
+    "parts": [
+      {
+        "id": "B14:平头:CM3x4",
+        "kind": "平头",
+        "spec": "CM3x4"
+      },
+      {
+        "id": "B14:平头:CM3x5",
+        "kind": "平头",
+        "spec": "CM3x5"
+      },
+      {
+        "id": "B14:平头:CM3x6",
+        "kind": "平头",
+        "spec": "CM3x6"
+      },
+      {
+        "id": "B14:平头:CM3x8",
+        "kind": "平头",
+        "spec": "CM3x8"
+      },
+      {
+        "id": "B14:平头:CM3x10",
+        "kind": "平头",
+        "spec": "CM3x10"
+      },
+      {
+        "id": "B14:平头:CM3x12",
+        "kind": "平头",
+        "spec": "CM3x12"
+      }
+    ]
+  },
+  {
+    "id": "C14",
+    "label": "平头 CM4x16 CM4x20 CM4x25 CM4x30",
+    "parts": [
+      {
+        "id": "C14:平头:CM4x16",
+        "kind": "平头",
+        "spec": "CM4x16"
+      },
+      {
+        "id": "C14:平头:CM4x20",
+        "kind": "平头",
+        "spec": "CM4x20"
+      },
+      {
+        "id": "C14:平头:CM4x25",
+        "kind": "平头",
+        "spec": "CM4x25"
+      },
+      {
+        "id": "C14:平头:CM4x30",
+        "kind": "平头",
+        "spec": "CM4x30"
+      }
+    ]
+  },
+  {
+    "id": "D14",
+    "label": "元杯 M5x50 平头 CM5x8 CM5x10 CM5x12 CM5x14 CM5x16",
+    "parts": [
+      {
+        "id": "D14:元杯:M5x50",
+        "kind": "元杯",
+        "spec": "M5x50"
+      },
+      {
+        "id": "D14:平头:CM5x8",
+        "kind": "平头",
+        "spec": "CM5x8"
+      },
+      {
+        "id": "D14:平头:CM5x10",
+        "kind": "平头",
+        "spec": "CM5x10"
+      },
+      {
+        "id": "D14:平头:CM5x12",
+        "kind": "平头",
+        "spec": "CM5x12"
+      },
+      {
+        "id": "D14:平头:CM5x14",
+        "kind": "平头",
+        "spec": "CM5x14"
+      },
+      {
+        "id": "D14:平头:CM5x16",
+        "kind": "平头",
+        "spec": "CM5x16"
+      }
+    ]
+  },
+  {
+    "id": "E14",
+    "label": "平头 CM2x8 CM2x10 CM2x12 平头 CM2.5x4 CM2.5x5 CM2.5x6",
+    "parts": [
+      {
+        "id": "E14:平头:CM2x8",
+        "kind": "平头",
+        "spec": "CM2x8"
+      },
+      {
+        "id": "E14:平头:CM2x10",
+        "kind": "平头",
+        "spec": "CM2x10"
+      },
+      {
+        "id": "E14:平头:CM2x12",
+        "kind": "平头",
+        "spec": "CM2x12"
+      },
+      {
+        "id": "E14:平头:CM2.5x4",
+        "kind": "平头",
+        "spec": "CM2.5x4"
+      },
+      {
+        "id": "E14:平头:CM2.5x5",
+        "kind": "平头",
+        "spec": "CM2.5x5"
+      },
+      {
+        "id": "E14:平头:CM2.5x6",
+        "kind": "平头",
+        "spec": "CM2.5x6"
+      }
+    ]
+  },
+  {
+    "id": "A15",
+    "label": "沉头 M2.5x16 M2.5x18 M2.5x20 M2.5x22 M2.5x25 M2.5x30",
+    "parts": [
+      {
+        "id": "A15:沉头:M2.5x16",
+        "kind": "沉头",
+        "spec": "M2.5x16"
+      },
+      {
+        "id": "A15:沉头:M2.5x18",
+        "kind": "沉头",
+        "spec": "M2.5x18"
+      },
+      {
+        "id": "A15:沉头:M2.5x20",
+        "kind": "沉头",
+        "spec": "M2.5x20"
+      },
+      {
+        "id": "A15:沉头:M2.5x22",
+        "kind": "沉头",
+        "spec": "M2.5x22"
+      },
+      {
+        "id": "A15:沉头:M2.5x25",
+        "kind": "沉头",
+        "spec": "M2.5x25"
+      },
+      {
+        "id": "A15:沉头:M2.5x30",
+        "kind": "沉头",
+        "spec": "M2.5x30"
+      }
+    ]
+  },
+  {
+    "id": "B15",
+    "label": "平头 CM3x14 CM3x16 CM3x20 CM3x25 CM3x30",
+    "parts": [
+      {
+        "id": "B15:平头:CM3x14",
+        "kind": "平头",
+        "spec": "CM3x14"
+      },
+      {
+        "id": "B15:平头:CM3x16",
+        "kind": "平头",
+        "spec": "CM3x16"
+      },
+      {
+        "id": "B15:平头:CM3x20",
+        "kind": "平头",
+        "spec": "CM3x20"
+      },
+      {
+        "id": "B15:平头:CM3x25",
+        "kind": "平头",
+        "spec": "CM3x25"
+      },
+      {
+        "id": "B15:平头:CM3x30",
+        "kind": "平头",
+        "spec": "CM3x30"
+      }
+    ]
+  },
+  {
+    "id": "C15",
+    "label": "",
+    "parts": []
+  },
+  {
+    "id": "D15",
+    "label": "平头 CM5x20 CM5x25 CM5x30 CM5x35 CM5x40",
+    "parts": [
+      {
+        "id": "D15:平头:CM5x20",
+        "kind": "平头",
+        "spec": "CM5x20"
+      },
+      {
+        "id": "D15:平头:CM5x25",
+        "kind": "平头",
+        "spec": "CM5x25"
+      },
+      {
+        "id": "D15:平头:CM5x30",
+        "kind": "平头",
+        "spec": "CM5x30"
+      },
+      {
+        "id": "D15:平头:CM5x35",
+        "kind": "平头",
+        "spec": "CM5x35"
+      },
+      {
+        "id": "D15:平头:CM5x40",
+        "kind": "平头",
+        "spec": "CM5x40"
+      }
+    ]
+  },
+  {
+    "id": "E15",
+    "label": "平头 CM2.5x8 CM2.5x10 CM2.5x12 CM2.5x14 CM2.5x16",
+    "parts": [
+      {
+        "id": "E15:平头:CM2.5x8",
+        "kind": "平头",
+        "spec": "CM2.5x8"
+      },
+      {
+        "id": "E15:平头:CM2.5x10",
+        "kind": "平头",
+        "spec": "CM2.5x10"
+      },
+      {
+        "id": "E15:平头:CM2.5x12",
+        "kind": "平头",
+        "spec": "CM2.5x12"
+      },
+      {
+        "id": "E15:平头:CM2.5x14",
+        "kind": "平头",
+        "spec": "CM2.5x14"
+      },
+      {
+        "id": "E15:平头:CM2.5x16",
+        "kind": "平头",
+        "spec": "CM2.5x16"
+      }
+    ]
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "name": "screw-cabinet",
+  "private": true,
+  "version": "1.0.0",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "demo": "node --env-file-if-exists=.env server/index.mjs --demo",
+    "start": "node --env-file-if-exists=.env server/index.mjs",
+    "test": "node --experimental-test-isolation=none --test",
+    "import": "python tools/import-cabinet.py",
+    "qr": "node --env-file-if-exists=.env tools/qr.mjs"
+  }
+}
