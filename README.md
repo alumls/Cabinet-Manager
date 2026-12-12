@@ -4,53 +4,40 @@
 
 **正式部署采用飞书企业自建应用的「网页应用 + 机器人」方案。** 网页应用用于从飞书工作台或柜体二维码打开柜面，应用机器人负责群周报和每日私信。正式网页通过飞书 OAuth 登录，库存和巡检接口只对 `roster.json` 中的成员开放。
 
-## 过程一：运行本地测试
+## 过程一：运行本地演示（8791）
 
-在 Windows 安装 Node.js 22.13 或以上版本，在项目目录打开 PowerShell。单独打开一个终端做演示，指定端口 `8791`，避免读到正式 `.env` 中的端口。
+在 Windows 安装 Node.js 22.13 或以上版本，在项目目录打开 PowerShell。
 
 ```powershell
 node --version
-$env:PORT = '8791'
 npm run demo
 ```
 
-打开 [本地演示](http://127.0.0.1:8791/)。选一个抽屉，分别修改柜内和备用箱状态，保存后查看「变更日志」。再打开「值日排班」，提交一次今日巡检。演示使用示例名单和独立的 `runtime/demo.sqlite`，请求和数据都留在本机，正式库存和飞书群不会收到这些测试记录。
+打开 [本地演示](http://127.0.0.1:8791/)。选一个抽屉，分别修改柜内和备用箱状态，保存后查看「变更日志」。再打开「值日排班」，提交一次今日巡检。
 
-另开一个终端运行 `npm test`，检查排班、时区、变更日志、编辑冲突、飞书 OAuth 回调和模拟消息请求。演示完成后按 `Ctrl+C` 停止服务并关闭演示终端，以免其中的 `PORT` 覆盖正式配置。
+演示只监听 `127.0.0.1:8791`，使用示例名单和独立的 `runtime/demo.sqlite`。演示完成后可按 `Ctrl+C` 停止。正式服务使用另一个端口，可以与演示同时运行。
 
-## 过程二：正式部署到飞书
+## 过程二：正式部署到飞书（8793）
 
-### 1. 用测试网页验证 SakuraFrp
-
-如果已用手机流量通过 SakuraFrp 域名看到 `SakuraFrp OK`，记录完整 HTTPS 地址和远程端口，直接进入下一步。第一次搭建时，在运行 SakuraFrp 的同一台 Windows 电脑打开 PowerShell，启动一个只返回测试文字的网页。
-
-```powershell
-node -e "require('node:http').createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});res.end('SakuraFrp OK')}).listen(8792,'127.0.0.1',()=>console.log('Listening on http://127.0.0.1:8792'))"
-```
-
-1. 保持窗口开启，在本机访问 [测试页](http://127.0.0.1:8792/)，确认看到 `SakuraFrp OK`。
-2. 在 SakuraFrp 管理面板创建 **TCP** 隧道，本地 IP 填 `127.0.0.1`，本地端口填 `8792`，远程端口留空让平台分配，「自动 HTTPS」选「自动」。这一步只映射测试页，「访问密码」可以留空。[SakuraFrp Web 穿透指南](https://doc.natfrp.com/app/http.html)
-3. 在「子域绑定」选一个免费的 `nyat.app` 子域名并绑定该隧道。在 Windows 启动器启动或重启隧道，等待日志显示已加载子域名证书。[SakuraFrp 子域绑定指南](https://doc.natfrp.com/bestpractice/domain-bind.html)
-4. 手机关闭 Wi-Fi、打开移动数据，访问启动器日志里的完整地址，例如 `https://abc.nyat.app:47303/`。显示 `SakuraFrp OK` 且无证书警告，就说明公网访问链路已通。
-
-### 2. 准备飞书应用并启动正式服务
+### 1. 准备飞书应用和 SakuraFrp
 
 在[飞书开发者后台](https://open.feishu.cn/app)进入机械组所在组织的企业自建应用。在「添加应用能力」中添加**网页应用**和**机器人**。在「权限管理」开通用户身份权限 `contact:user.base:readonly`（获取用户基本信息）和应用身份权限 `im:message:send_as_bot`（以应用身份发消息）。在「凭证与基础信息」查看同一应用的 App ID 和 App Secret。[网页应用配置示例](https://open.feishu.cn/community/articles/7317091221654224898?lang=zh-CN) · [机器人发送消息文档](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create)
 
-打开新的 PowerShell 窗口并进入项目目录。第一次配置时运行 `Copy-Item .env.example .env`。如果已有 `.env`，直接编辑现有文件。下面用 **8793** 作为正式服务端口，与演示和穿透测试端口分开。
+在 SakuraFrp 创建 **TCP** 隧道，本地地址填写 `127.0.0.1:8793`，「自动 HTTPS」选择「自动」，绑定一个 `nyat.app` 子域名。已有隧道时，保留子域名和远程端口，核对本地端口为 **8793**。[SakuraFrp Web 穿透指南](https://doc.natfrp.com/app/http.html) · [子域绑定指南](https://doc.natfrp.com/bestpractice/domain-bind.html)
+
+### 2. 启动正式服务
+
+在项目目录打开 PowerShell。第一次配置时运行 `Copy-Item .env.example .env`。如果已有 `.env`，直接编辑现有文件。正式端口固定为 **8793**。
 
 ```dotenv
 HOST=127.0.0.1
-PORT=8793
 PUBLIC_BASE_URL=https://abc.nyat.app:47303
 FEISHU_APP_ID=填写飞书应用的AppID
 FEISHU_APP_SECRET=填写飞书应用的AppSecret
 ENABLE_NOTIFICATIONS=0
 ```
 
-`PUBLIC_BASE_URL` 换成第一步验证过的 HTTPS 域名和**远程端口**，App Secret 只保存在本机的 `.env`。运行 `npm start`，确认 [正式服务健康检查](http://127.0.0.1:8793/health) 返回 `{"ok":true}`。如果你选了其他本地端口，健康检查地址和隧道的本地端口也要一起改。
-
-在 SakuraFrp 保留原隧道、子域名、远程端口和自动 HTTPS，将**本地端口**从测试用的 `8792` 改为 `8793`，然后重启隧道。用手机流量打开原公网地址，应看到「使用飞书登录」。此时可停止 `8792` 上的测试网页。
+`PUBLIC_BASE_URL` 用 SakuraFrp 的 HTTPS 域名和**远程端口**，App Secret 只保存在本机的 `.env`。运行 `npm start`，确认 [正式服务健康检查](http://127.0.0.1:8793/health) 返回 `{"ok":true}`。启动 SakuraFrp 隧道，再用手机流量打开公网地址，应看到「使用飞书登录」。
 
 ### 3. 配置飞书主页和回调
 
@@ -89,8 +76,9 @@ ENABLE_NOTIFICATIONS=0
 
 | 现象 | 处理方式 |
 | --- | --- |
-| 公网地址还显示 `SakuraFrp OK` | 隧道仍指向 `8792`。把本地端口改成正式 `.env` 中的 `PORT`，再重启隧道。 |
-| 公网提示 `503` 或证书警告 | 先检查本机 `/health`，再核对隧道端口，并确认启动器日志显示已加载对应子域名的证书。 |
+| 提示「本地演示已运行」或「正式服务已运行」 | 直接使用已启动的服务。要重启时，在运行该服务的原终端按 `Ctrl+C`，再运行对应的启动命令。 |
+| 提示「端口已被占用」 | 运行 `netstat -ano -p TCP`，找到 8791 或 8793 对应的监听进程，确认用途后关闭它，再启动螺丝柜。 |
+| 公网提示 `503` 或证书警告 | 先检查本机 `http://127.0.0.1:8793/health`，再确认隧道指向 `127.0.0.1:8793`，启动器日志应显示已加载对应子域名的证书。 |
 | 飞书提示授权成功，网页显示 Open ID | 登录已完成。把该账号加入 `roster.json`，重启服务并从主页重新登录。 |
 | 旧版服务在 `/oauth/v3/token` 报 `20049` | 当前代码使用飞书 v2 接口换取登录凭证，并保留 PKCE 校验。用当前代码重启服务，从主页重新发起授权。回调链接中的授权码只使用一次。[飞书 SDK 问题记录](https://github.com/larksuite/oapi-sdk-go/issues/230) |
 | Node.js 显示 SQLite 的 `ExperimentalWarning` | 这是该 Node.js 版本的提示。终端打印「服务已启动」且 `/health` 返回正常，就可以继续。 |

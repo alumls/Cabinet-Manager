@@ -7,25 +7,11 @@ const template = fetch('/ui.ttml').then(response => response.text()).then(conten
   return xml.documentElement
 })
 
-window.require = () => ({ apiOrigin: '', useWebSession: true })
-window.tt = {
-  async request(options) {
-    try {
-      const response = await fetch(options.url, {
-        method: options.method, headers: options.header, credentials: 'same-origin',
-        body: options.data && JSON.stringify(options.data)
-      })
-      options.success({ data: await response.json(), statusCode: response.status })
-    } catch { options.fail() }
-  },
-  stopPullDownRefresh() {},
-  refreshLogin() { window.location.replace('/') },
-  showToast({ title }) {
-    clearTimeout(toast.timer)
-    toast.textContent = title
-    toast.hidden = false
-    toast.timer = setTimeout(() => { toast.hidden = true }, 2400)
-  }
+export function showToast(message) {
+  clearTimeout(toast.timer)
+  toast.textContent = message
+  toast.hidden = false
+  toast.timer = setTimeout(() => { toast.hidden = true }, 2400)
 }
 
 const tags = { view: 'div', text: 'span', image: 'img', 'scroll-view': 'section' }
@@ -79,7 +65,7 @@ function render(node, scope, page, skipLoop = false) {
   return element
 }
 
-window.Page = async page => {
+export async function mountCabinet(page) {
   try {
     const blueprint = await template
     let pending = false

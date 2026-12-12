@@ -1,4 +1,4 @@
-const { apiOrigin, useWebSession } = require('../../config')
+import { mountCabinet, showToast } from '/cabinet-view.js'
 
 const tone = {
   '充足': 'good', '告急': 'low', '已下单': 'ordered',
@@ -41,40 +41,10 @@ function markOptions(options, selected) {
   return options.map(value => ({ value, css: 'choice ' + tone[value] + (value === selected ? ' picked' : '') }))
 }
 
-function call(name, options) {
-  return new Promise((resolve, reject) => {
-    tt[name](Object.assign({}, options, {
-      success: resolve,
-      fail: () => reject(new Error('连接失败，请检查网络后重试'))
-    }))
-  })
-}
-
-async function http(path, data, token) {
-  const result = await call('request', {
-    url: apiOrigin + path, method: data ? 'POST' : 'GET',
-    data, header: { 'content-type': 'application/json', authorization: token ? 'Bearer ' + token : '' }
-  })
-  let response
-  try {
-    response = typeof result.data === 'string' ? JSON.parse(result.data) : result.data
-  } catch {
-    throw new Error('服务器返回了无法读取的内容，请重试')
-  }
-  const status = result.statusCode || response?.status
-  if (!response || status < 200 || status >= 300 || response.error) {
-    const error = new Error(response?.error || '请求失败，请重试')
-    error.status = status
-    error.openId = response?.openId
-    throw error
-  }
-  return response
-}
-
-Page({
+mountCabinet({
   data: {
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
-    loading: true, ready: false, error: '', openId: '', query: '', filter: '全部',
+    loading: true, ready: false, error: '', query: '', filter: '全部',
     rows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: filters.map(value => ({ value, css: 'chip' + (value === '全部' ? ' active' : '') })),
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
@@ -88,41 +58,22 @@ Page({
     this.refresh()
   },
 
-  onShow() {
-    if (this.data.ready && !this.data.showEdit && !this.data.showInspection) this.refresh()
-  },
-
-  async onPullDownRefresh() {
-    try { await this.refresh() } finally { tt.stopPullDownRefresh() }
-  },
-
-  async authenticate() {
-    if (!this.loginPending) {
-      this.loginPending = (async () => {
-        const { code } = await call('login')
-        const session = await http('/api/login', { code })
-        this.token = session.token
-      })()
-    }
-    try { await this.loginPending } finally { this.loginPending = null }
-  },
-
   async api(path, body) {
-    if (useWebSession) {
-      try { return await http(path, body) } catch (error) {
-        if (error.status === 401) tt.refreshLogin()
-        throw error
-      }
-    }
-    if (!this.token) await this.authenticate()
+    let response
     try {
-      return await http(path, body, this.token)
-    } catch (error) {
-      if (error.status !== 401) throw error
-      this.token = ''
-      await this.authenticate()
-      return http(path, body, this.token)
+      response = await fetch(path, body ? {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      } : undefined)
+    } catch {
+      throw new Error('连接失败，请检查网络后重试')
     }
+    const data = await response.json().catch(() => null)
+    if (response.status === 401) window.location.replace('/')
+    if (!response.ok || !data || data.error) {
+      throw Object.assign(new Error(data?.error || '请求失败，请重试'), { status: response.status })
+    }
+    return data
   },
 
   async refresh() {
@@ -132,7 +83,7 @@ Page({
   },
 
   async loadOverview() {
-    this.setData({ error: '', openId: '', loading: !this.data.ready })
+    this.setData({ error: '', loading: !this.data.ready })
     try {
       const result = await this.api('/api/overview')
       this.drawers = result.drawers
@@ -144,7 +95,7 @@ Page({
       this.setData({ ready: true, demo: result.demo })
       await this.loadHistory()
     } catch (error) {
-      this.setData({ error: error.message, openId: error.openId || '' })
+      this.setData({ error: error.message })
     } finally {
       this.setData({ loading: false })
     }
@@ -293,7 +244,7 @@ Page({
       this.renderCabinet()
       if (this.data.showDrawer) this.setDrawer(part.drawerId)
       this.setData({ showEdit: false })
-      tt.showToast({ title: '更新已保存', icon: 'success' })
+      showToast('更新已保存')
       await this.loadHistory()
     } catch (error) {
       this.setData({ submitError: error.message, conflict: error.status === 409 })
@@ -327,7 +278,7 @@ Page({
       const result = await this.api('/api/inspection', { day: this.data.today.day, note: this.data.inspectionNote })
       this.setDuty(result.duty)
       this.setData({ showInspection: false })
-      tt.showToast({ title: '巡检已提交', icon: 'success' })
+      showToast('巡检已提交')
     } catch (error) {
       this.setData({ submitError: error.message })
     } finally {

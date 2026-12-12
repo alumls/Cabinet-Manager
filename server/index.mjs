@@ -8,7 +8,8 @@ import { webAuth, loginPage, redirect } from './web-auth.mjs'
 
 const demo = process.argv.includes('--demo')
 const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
-const port = Number(process.env.PORT || 8791)
+const port = demo ? 8791 : 8793
+const mode = demo ? 'demo' : 'production'
 const rosterFile = process.env.ROSTER_FILE || 'roster.json'
 const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
@@ -45,21 +46,22 @@ if (!demo && (!/^cli_[a-zA-Z0-9]+$/.test(appId) || !appSecret)) {
 if (enabled && (!/^oc_[a-zA-Z0-9_-]+$/.test(options.chatId) || roster.length === 0)) {
   throw new Error('启用通知前请配置机械组群聊 ID 和值日名单')
 }
-if ([options.dailyTime, options.weeklyTime].some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+if (!demo && [options.dailyTime, options.weeklyTime].some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
   throw new Error('通知时间必须使用 HH:MM 格式')
 }
 
-const store = openStore(demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite', roster)
+const databaseFile = demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite'
+let store
 const feishu = feishuClient(appId, appSecret)
 const rosterById = new Map(roster.map(person => [person.openId, person]))
 const auth = webAuth({ origin, identify: feishu.identify, authorize: feishu.authorize, roster: rosterById })
 const webFiles = new Map([
-  ['/', ['text/html', './preview.html']],
-  ['/preview.js', ['text/javascript', './preview.js']],
-  ['/ui.js', ['text/javascript', '../miniapp/pages/cabinet/index.js']],
-  ['/ui.css', ['text/css', '../miniapp/pages/cabinet/index.ttss']],
-  ['/ui.ttml', ['text/plain', '../miniapp/pages/cabinet/index.ttml']],
-  ['/assets/cabinet.jpg', ['image/jpeg', '../miniapp/assets/cabinet.jpg']]
+  ['/', ['text/html', './web/index.html']],
+  ['/cabinet-view.js', ['text/javascript', './web/view.js']],
+  ['/ui.js', ['text/javascript', './web/cabinet.js']],
+  ['/ui.css', ['text/css', './web/cabinet.css']],
+  ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
+  ['/assets/cabinet.jpg', ['image/jpeg', './web/cabinet.jpg']]
 ])
 
 async function body(req) {
@@ -108,7 +110,10 @@ const server = createServer(async (req, res) => {
     const { date: today } = localClock(now)
     const url = new URL(req.url, 'http://localhost')
     const route = req.method + ' ' + url.pathname
-    if (route === 'GET /health') return json(res, 200, { ok: true })
+    if (route === 'GET /health') {
+      res.setHeader('X-Screw-Cabinet-Mode', mode)
+      return json(res, 200, { ok: true })
+    }
     if (!demo && req.method === 'POST' && req.headers.origin !== origin) {
       throw problem(403, '请从正式网页地址提交')
     }
@@ -203,7 +208,37 @@ async function notify() {
   }
 }
 
+server.once('error', async error => {
+  if (error.code !== 'EADDRINUSE') {
+    console.error(`螺丝柜启动失败：${error.message}`)
+    process.exitCode = 1
+    return
+  }
+
+  const probeHost = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host
+  const address = `http://${probeHost.includes(':') ? '[' + probeHost + ']' : probeHost}:${port}`
+  const response = await fetch(address + '/health', {
+    signal: AbortSignal.timeout(1500), redirect: 'error'
+  }).catch(() => null)
+  const sameMode = response?.ok && response.headers.get('X-Screw-Cabinet-Mode') === mode
+  await response?.body?.cancel().catch(() => {})
+  if (sameMode) {
+    console.log(`${demo ? '本地演示' : '正式服务'}已在 ${address}/ 运行。`)
+    return
+  }
+  console.error(`端口 ${port} 已被占用，未能启动螺丝柜。请确认占用端口的程序后再试。`)
+  process.exitCode = 1
+})
+
 server.listen(port, host, () => {
+  try {
+    store = openStore(databaseFile, roster)
+  } catch (error) {
+    console.error(`无法打开螺丝柜数据库：${error.message}`)
+    process.exitCode = 1
+    server.close()
+    return
+  }
   const address = server.address()
   if (demo) console.log(`预览 http://${host}:${address.port}/`)
   else {

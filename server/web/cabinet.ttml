@@ -10,7 +10,6 @@
   <view tt:if="{{loading}}" class="notice">正在读取螺丝柜…</view>
   <view tt:if="{{error}}" class="notice">
     <text>{{error}}</text>
-    <text tt:if="{{openId}}" class="open-id" selectable="true" user-select="true">{{openId}}</text>
     <button class="secondary compact" bindtap="retry">重试</button>
   </view>
 
