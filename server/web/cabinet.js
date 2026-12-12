@@ -38,10 +38,15 @@ function markOptions(options, selected) {
   return options.map(value => ({ value, css: 'choice ' + tone[value] + (value === selected ? ' picked' : '') }))
 }
 
+function roleOptions(roles, selected) {
+  return roles.map(option => ({ ...option, selected: option.value === selected }))
+}
+
 mountCabinet({
   data: {
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
     loading: true, ready: false, error: '', query: '', filter: '全部',
+    adminPage: false, canWrite: false, profile: null, members: [], adminSaving: false, adminMessage: '',
     rows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
@@ -51,7 +56,9 @@ mountCabinet({
   },
 
   onLoad() {
-    this.openTab('cabinet')
+    const adminPage = window.location.pathname === '/admin'
+    this.setData({ adminPage })
+    if (!adminPage) this.openTab('cabinet')
     this.refresh()
   },
 
@@ -75,8 +82,77 @@ mountCabinet({
 
   async refresh() {
     if (this.refreshing) return this.refreshing
-    this.refreshing = this.loadOverview()
+    this.refreshing = this.data.adminPage ? this.loadManagement() : this.loadOverview()
     try { await this.refreshing } finally { this.refreshing = null }
+  },
+
+  setProfile({ profile, demoAccounts }) {
+    this.setData({
+      profile: profile ? { ...profile, initial: Array.from(profile.name)[0] } : null,
+      canWrite: profile?.canWrite ?? false, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length)
+    })
+  },
+
+  hideAvatar() {
+    if (this.data.profile?.avatarUrl) {
+      this.setData({ profile: { ...this.data.profile, avatarUrl: '' } })
+    }
+  },
+
+  async switchDemoAccount(event) {
+    try {
+      await this.api('/api/demo/account', { openId: event.detail.value })
+      window.location.assign('/')
+    } catch (error) {
+      this.setData({ error: error.message })
+    }
+  },
+
+  async loadManagement() {
+    this.setData({ loading: true, ready: false, error: '' })
+    try {
+      const result = await this.api('/api/admin/members')
+      this.setProfile(result)
+      this.allowedRoles = result.allowedRoles
+      this.setData({ ready: true, members: result.members.map(member => ({
+        ...member, draft: member.role, unchanged: true,
+        options: roleOptions(this.allowedRoles, member.role)
+      })) })
+    } catch (error) {
+      this.setData({ error: error.message })
+    } finally {
+      this.setData({ loading: false })
+    }
+  },
+
+  selectMemberRole(event) {
+    const { openId } = event.currentTarget.dataset
+    const { value } = event.detail
+    this.setData({ adminMessage: '', members: this.data.members.map(member =>
+      member.openId === openId ? {
+        ...member, draft: value, unchanged: member.role === value, options: roleOptions(this.allowedRoles, value)
+      } : member
+    ) })
+  },
+
+  async saveMemberRole(event) {
+    if (this.data.adminSaving) return
+    const { openId } = event.currentTarget.dataset
+    const selected = this.data.members.find(member => member.openId === openId)
+    if (!selected?.editable || selected.unchanged) return
+    this.setData({ adminSaving: true, adminMessage: '' })
+    try {
+      await this.api('/api/admin/role', { openId, role: selected.draft, expectedRole: selected.role })
+      this.setData({ members: this.data.members.map(member =>
+        member.openId === openId ? { ...member, role: selected.draft, unchanged: member.draft === selected.draft } : member
+      ) })
+      showToast('权限已保存')
+    } catch (error) {
+      if (error.status === 403 || error.status === 409) await this.loadManagement()
+      this.setData({ adminMessage: error.message })
+    } finally {
+      this.setData({ adminSaving: false })
+    }
   },
 
   async loadOverview() {
@@ -86,10 +162,13 @@ mountCabinet({
       this.drawers = result.drawers
       this.cabinetStates = result.cabinetStates
       this.reserveStates = result.reserveStates
+      this.setProfile(result)
+      // The old process can serve these frontend files before it is restarted.
+      if (!result.profile) this.setData({ canWrite: true })
       this.setDuty(result.duty)
       this.renderCabinet()
       if (this.data.showDrawer) this.setDrawer(this.data.drawer.id)
-      this.setData({ ready: true, demo: result.demo })
+      this.setData({ ready: true })
       await this.loadHistory()
     } catch (error) {
       this.setData({ error: error.message })
@@ -104,7 +183,7 @@ mountCabinet({
       rowClass: 'duty-row' + (day.today ? ' is-today' : '')
     }))
     this.setData({
-      today: duty.today, canInspect: duty.today.mine && !duty.today.completed,
+      today: duty.today, canInspect: this.data.canWrite && duty.today.mine && !duty.today.completed,
       currentWeek: decorate(duty.current), nextWeek: decorate(duty.next),
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
     })
@@ -192,6 +271,7 @@ mountCabinet({
   closeDrawer() { this.setData({ showDrawer: false }) },
 
   openEditor(event) {
+    if (!this.data.canWrite) return
     const { drawer, id } = event.currentTarget.dataset
     const part = this.drawers.find(item => item.id === drawer).parts.find(item => item.id === id)
     this.setData({
@@ -260,6 +340,7 @@ mountCabinet({
   },
 
   openInspection() {
+    if (!this.data.canInspect) return
     this.setData({ showInspection: true, inspectionNote: '', submitError: '' })
   },
 

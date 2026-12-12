@@ -1,5 +1,14 @@
 const api = 'https://open.feishu.cn/open-apis'
 const accounts = 'https://accounts.feishu.cn'
+const avatarDomains = ['feishu.cn', 'feishucdn.com', 'larksuite.com', 'larksuitecdn.com', 'byteimg.com', 'pstatp.com']
+export const avatarSources = avatarDomains.flatMap(host => [`https://${host}`, `https://*.${host}`]).join(' ')
+
+function avatarUrl(value) {
+  if (typeof value !== 'string') return ''
+  const url = URL.parse(value)
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return ''
+  return avatarDomains.some(host => url.hostname === host || url.hostname.endsWith('.' + host)) ? url.href : ''
+}
 
 export class FeishuRequestError extends Error {
   constructor(stage, code, httpStatus) {
@@ -68,7 +77,10 @@ export function feishuClient(appId, appSecret, http = fetch) {
         token: result.access_token, stage: '读取飞书用户身份'
       })
       if (!data?.open_id) throw new Error('飞书未返回用户 Open ID')
-      return data.open_id
+      return {
+        openId: data.open_id,
+        avatarUrl: avatarUrl(data.avatar_thumb) || avatarUrl(data.avatar_url)
+      }
     },
     async send(job) {
       const { data } = await request('/im/v1/messages?receive_id_type=' + job.kind, {

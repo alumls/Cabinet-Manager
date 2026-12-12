@@ -4,7 +4,29 @@
       <view class="brand-mark"><view></view><view></view><view></view><view></view></view>
       <view class="brand-copy"><text class="brand-name">螺丝柜</text><text class="brand-team">机械组</text></view>
     </view>
-    <text tt:if="{{demo}}" class="demo-tag">本地演示</text>
+    <view class="account-bar">
+      <a tt:if="{{adminPage}}" class="secondary account-link" href="/">返回柜面</a>
+      <block tt:if="{{!adminPage}}">
+        <a tt:if="{{profile.canManage}}" class="secondary account-link" href="/admin">后台管理</a>
+      </block>
+      <view tt:if="{{profile}}" class="account-profile">
+        <view class="account-avatar">
+          <image tt:if="{{profile.avatarUrl}}" src="{{profile.avatarUrl}}" alt="" binderror="hideAvatar"></image>
+          <text tt:if="{{!profile.avatarUrl}}" aria-hidden="true">{{profile.initial}}</text>
+        </view>
+        <view class="account-details">
+          <text class="account-name">{{profile.name}}</text>
+          <text class="account-role">{{profile.roleLabel}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view tt:if="{{canSwitchDemo}}" class="workspace demo-account">
+    <label for="demo-account">本地演示身份</label>
+    <select id="demo-account" class="role-select" bindchange="switchDemoAccount">
+      <option tt:for="{{demoAccounts}}" value="{{item.openId}}" selected="{{item.current}}">{{item.label}}</option>
+    </select>
   </view>
 
   <view tt:if="{{loading}}" class="notice">正在读取螺丝柜…</view>
@@ -14,7 +36,25 @@
   </view>
 
   <block tt:if="{{ready}}">
-    <view class="workspace">
+    <section tt:if="{{adminPage}}" class="workspace card management" aria-labelledby="management-title">
+      <view class="section-heading">
+        <view><h1 id="management-title" class="section-title">成员权限</h1><text class="section-caption">管理值日名单中成员对螺丝柜的访问权限。</text></view>
+      </view>
+      <text tt:if="{{adminMessage}}" class="error-text" role="alert">{{adminMessage}}</text>
+      <text tt:if="{{adminSaving}}" class="muted-copy" role="status">正在保存权限…</text>
+      <view tt:for="{{members}}" tt:for-item="member" class="member-row">
+        <text class="part-title">{{member.name}}</text>
+        <text tt:if="{{!member.editable}}" class="badge">{{member.roleLabel}}</text>
+        <view tt:if="{{member.editable}}" class="member-controls">
+          <select class="role-select" data-open-id="{{member.openId}}" bindchange="selectMemberRole" aria-label="{{member.name}}的权限" disabled="{{adminSaving}}">
+            <option tt:for="{{member.options}}" value="{{item.value}}" selected="{{item.selected}}">{{item.label}}</option>
+          </select>
+          <button class="secondary member-save" data-open-id="{{member.openId}}" bindtap="saveMemberRole" disabled="{{member.unchanged}}" aria-label="保存{{member.name}}的权限">保存</button>
+        </view>
+      </view>
+    </section>
+
+    <view tt:if="{{!adminPage}}" class="workspace">
       <view class="hero">
         <view class="hero-content">
           <text class="hero-eyebrow">机械组 / 物料管理</text>
@@ -52,9 +92,9 @@
             </view>
             <view tt:if="{{searching}}" class="results">
               <text tt:if="{{!hasResults}}" class="empty">没有符合条件的规格。</text>
-              <button tt:for="{{searchResults}}" tt:key="id" class="part-row" data-id="{{item.id}}" data-drawer="{{item.drawerId}}" bindtap="openEditor">
+              <button tt:for="{{searchResults}}" tt:key="id" class="part-row" data-id="{{item.id}}" data-drawer="{{item.drawerId}}" bindtap="openEditor" disabled="{{!canWrite}}">
                 <view class="part-main"><text class="part-title">{{item.kind}} {{item.spec}}</text><text class="muted-copy">{{item.drawerId}} 抽屉</text></view>
-                <text class="badge {{item.cabinetTone}}">{{item.cabinet}}</text><text class="chevron">›</text>
+                <text class="badge {{item.cabinetTone}}">{{item.cabinet}}</text><text tt:if="{{canWrite}}" class="chevron">›</text>
               </button>
             </view>
             <view tt:if="{{!searching}}" class="cabinet">
@@ -134,9 +174,9 @@
         <button class="close" bindtap="closeDrawer" aria-label="关闭抽屉">×</button>
       </view>
       <text tt:if="{{!drawer.hasParts}}" class="empty">表格未在此位置登记螺丝规格。</text>
-      <button tt:for="{{drawer.parts}}" tt:key="id" class="part-row" data-id="{{item.id}}" data-drawer="{{drawer.id}}" bindtap="openEditor">
+      <button tt:for="{{drawer.parts}}" tt:key="id" class="part-row" data-id="{{item.id}}" data-drawer="{{drawer.id}}" bindtap="openEditor" disabled="{{!canWrite}}">
         <view class="part-main"><text class="part-title">{{item.kind}} {{item.spec}}</text><text class="muted-copy">备用箱 · {{item.reserve}} {{item.location}}</text></view>
-        <text class="badge {{item.cabinetTone}}">{{item.cabinet}}</text><text class="chevron">›</text>
+        <text class="badge {{item.cabinetTone}}">{{item.cabinet}}</text><text tt:if="{{canWrite}}" class="chevron">›</text>
       </button>
     </view>
   </scroll-view>

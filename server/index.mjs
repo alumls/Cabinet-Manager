@@ -1,15 +1,16 @@
 import { createServer } from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
-import { feishuClient } from './feishu.mjs'
+import { avatarSources, feishuClient } from './feishu.mjs'
 import { boundary, localClock, monday, addDays } from './calendar.mjs'
-import { openStore, cabinetStates, reserveStates, problem, readText } from './store.mjs'
+import { openStore, cabinetStates, reserveStates, roleLabels, editableRoles, problem, readText } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
-import { webAuth, loginPage, redirect } from './web-auth.mjs'
+import { fromCookie, webAuth, loginPage, redirect } from './web-auth.mjs'
 
 const demo = process.argv.includes('--demo')
 const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
 const port = demo ? 8791 : 8793
 const mode = demo ? 'demo' : 'production'
+const demoCookie = 'cabinet_demo_account'
 const rosterFile = process.env.ROSTER_FILE || 'roster.json'
 const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
@@ -23,7 +24,12 @@ const options = {
 }
 
 function loadRoster() {
-  if (demo) return ['林晓', '陈宇', '许然', '周禾'].map((name, index) => ({ name, openId: 'demo_' + index }))
+  if (demo) return [
+    { name: '林晓', openId: 'demo_0', role: 'admin' },
+    { name: '陈宇', openId: 'demo_1', role: 'maintenance' },
+    { name: '许然', openId: 'demo_2', role: 'write' },
+    { name: '周禾', openId: 'demo_3', role: 'read' }
+  ]
   const source = existsSync(rosterFile) ? readFileSync(rosterFile, 'utf8').replace(/^\uFEFF/, '') : '[]'
   const list = JSON.parse(source)
   if (!Array.isArray(list)) throw new Error('值日名单必须是 JSON 数组')
@@ -31,11 +37,13 @@ function loadRoster() {
   return list.map(person => {
     const name = readText(person?.name, 40, '姓名')
     const openId = person?.openId
-    if (!name || !/^ou_[a-zA-Z0-9_-]+$/.test(openId) || ids.has(openId)) {
+    if (!name || typeof openId !== 'string' || !/^ou_[a-zA-Z0-9_-]+$/.test(openId) || ids.has(openId)) {
       throw new Error('值日名单有无效姓名、Open ID 或重复成员')
     }
+    const role = person.role ?? 'write'
+    if (typeof role !== 'string' || !Object.hasOwn(roleLabels, role)) throw new Error(`成员「${name}」的权限无效`)
     ids.add(openId)
-    return { name, openId }
+    return { name, openId, role }
   })
 }
 
@@ -53,10 +61,10 @@ if (!demo && [options.dailyTime, options.weeklyTime].some(time => !/^([01]\d|2[0
 const databaseFile = demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite'
 let store
 const feishu = feishuClient(appId, appSecret)
-const rosterById = new Map(roster.map(person => [person.openId, person]))
-const auth = webAuth({ origin, identify: feishu.identify, authorize: feishu.authorize, roster: rosterById })
+const auth = webAuth({ origin, identify: feishu.identify, authorize: feishu.authorize })
 const webFiles = new Map([
   ['/', ['text/html', './web/index.html']],
+  ['/admin', ['text/html', './web/index.html']],
   ['/cabinet-view.js', ['text/javascript', './web/view.js']],
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
@@ -88,22 +96,47 @@ function json(res, status, data) {
   }).end(JSON.stringify(data))
 }
 
-function getActor(req, today) {
-  if (demo) {
-    const display = store.schedule(today, roster[0]).today
-    return roster.find(person => person.name === display.name) || roster[0]
-  }
+function getActor(req) {
+  if (demo) return store.member(fromCookie(req, demoCookie)) ?? store.member(roster[0].openId)
   const session = auth.signedIn(req)
   if (!session) throw problem(401, '请重新登录')
-  if (!session.person) throw problem(403, '你还未加入机械组值日名单')
-  return session.person
+  const person = store.member(session.openId)
+  if (!person) throw problem(403, '你还未加入机械组值日名单')
+  return { ...person, avatarUrl: session.avatarUrl }
+}
+
+function canWrite(role) {
+  return role === 'write' || editableRoles(role).length > 0
+}
+
+function requireWrite(actor) {
+  if (!canWrite(actor.role)) throw problem(403, '当前权限为可读，无法提交修改')
+}
+
+function requireManagement(actor) {
+  const allowed = editableRoles(actor.role)
+  if (!allowed.length) throw problem(403, '只有维护和管理员可以访问后台')
+  return allowed
+}
+
+function profileData(actor) {
+  return {
+    profile: {
+      name: actor.name, roleLabel: roleLabels[actor.role], avatarUrl: actor.avatarUrl || '',
+      canWrite: canWrite(actor.role), canManage: editableRoles(actor.role).length > 0
+    },
+    demoAccounts: demo ? store.members().map(person => ({
+      openId: person.openId, label: `${person.name} · ${roleLabels[person.role]}`,
+      current: person.openId === actor.openId
+    })) : []
+  }
 }
 
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'same-origin')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' ${avatarSources}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`)
   if (!demo) res.setHeader('Strict-Transport-Security', 'max-age=86400')
   try {
     const now = new Date()
@@ -118,7 +151,7 @@ const server = createServer(async (req, res) => {
       throw problem(403, '请从正式网页地址提交')
     }
     if (!demo && route === 'GET /auth/feishu') {
-      if (auth.signedIn(req)?.person) return redirect(res, '/')
+      if (store.member(auth.signedIn(req)?.openId)) return redirect(res, '/')
       return auth.begin(req, res)
     }
     if (!demo && route === 'GET ' + callbackPath) {
@@ -128,11 +161,15 @@ const server = createServer(async (req, res) => {
     if (!demo && route === 'GET /') {
       const session = auth.signedIn(req)
       if (!session) return loginPage(res)
-      if (!session.person) {
+      if (!store.member(session.openId)) {
         return loginPage(res, 403, '你已完成飞书登录。请把 Open ID 发给管理员加入机械组值日名单。', session.openId)
       }
     }
-    if (!demo && route === 'GET /assets/cabinet.jpg') getActor(req, today)
+    if (route === 'GET /admin') {
+      if (!demo && !auth.signedIn(req)) return redirect(res, '/')
+      requireManagement(getActor(req))
+    }
+    if (!demo && route === 'GET /assets/cabinet.jpg') getActor(req)
     if (req.method === 'GET' && webFiles.has(url.pathname)) {
       const [type, filename] = webFiles.get(url.pathname)
       const payload = readFileSync(new URL(filename, import.meta.url))
@@ -143,12 +180,34 @@ const server = createServer(async (req, res) => {
     }
 
     if (!url.pathname.startsWith('/api/')) throw problem(404, '页面不存在')
-    const actor = getActor(req, today)
+    const actor = getActor(req)
     if (route === 'GET /api/overview') {
       return json(res, 200, {
         drawers: store.drawers(), duty: store.schedule(today, actor),
-        cabinetStates, reserveStates, demo
+        cabinetStates, reserveStates, demo, ...profileData(actor)
       })
+    }
+    if (route === 'GET /api/admin/members') {
+      const allowed = requireManagement(actor)
+      return json(res, 200, {
+        ...profileData(actor), demo,
+        allowedRoles: allowed.map(value => ({ value, label: roleLabels[value] })),
+        members: store.members().map(person => ({
+          ...person, roleLabel: roleLabels[person.role], editable: allowed.includes(person.role)
+        }))
+      })
+    }
+    if (route === 'POST /api/admin/role') {
+      requireManagement(actor)
+      const data = await body(req)
+      store.updateRole(actor.openId, data)
+      return json(res, 200, { ok: true })
+    }
+    if (demo && route === 'POST /api/demo/account') {
+      const { openId } = await body(req)
+      if (!store.member(openId)) throw problem(400, '找不到演示成员')
+      res.setHeader('Set-Cookie', `${demoCookie}=${openId}; Path=/; HttpOnly; SameSite=Strict`)
+      return json(res, 200, { ok: true })
     }
     if (route === 'GET /api/history') {
       const cursor = url.searchParams.get('before')
@@ -165,14 +224,20 @@ const server = createServer(async (req, res) => {
       })
     }
     if (route === 'POST /api/part') {
+      requireWrite(actor)
       const data = await body(req)
-      return json(res, 200, store.update(data.id, data, actor, now))
+      const current = getActor(req)
+      requireWrite(current)
+      return json(res, 200, store.update(data.id, data, current, now))
     }
     if (route === 'POST /api/inspection') {
+      requireWrite(actor)
       const data = await body(req)
+      const current = getActor(req)
+      requireWrite(current)
       if (data.day !== today) throw problem(409, '已进入新的一天，请刷新后再提交巡检')
-      store.complete(today, data, actor, now)
-      return json(res, 200, { duty: store.schedule(today, actor) })
+      store.complete(today, data, current, now)
+      return json(res, 200, { duty: store.schedule(today, current) })
     }
     throw problem(404, '页面不存在')
   } catch (error) {

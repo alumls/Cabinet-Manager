@@ -6,6 +6,14 @@ import { addDays, boundary, monday } from './calendar.mjs'
 
 export const cabinetStates = ['充足', '告急', '无库存', '已下单', '待盘点']
 export const reserveStates = ['充足', '告急', '无库存', '已下单', '待盘点']
+export const roleLabels = { read: '可读', write: '可写', maintenance: '维护', admin: '管理员' }
+const roles = Object.keys(roleLabels)
+
+export function editableRoles(role) {
+  const rank = roles.indexOf(role)
+  return rank >= roles.indexOf('maintenance') ? roles.slice(0, rank) : []
+}
+
 const layout = JSON.parse(readFileSync(new URL('./cabinet.json', import.meta.url), 'utf8'))
 const catalog = new Map(layout.flatMap(drawer =>
   drawer.parts.map(part => [part.id, { ...part, drawerId: drawer.id }])
@@ -33,6 +41,9 @@ export function openStore(filename, roster) {
       note TEXT NOT NULL, at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS changes_at ON changes(at);
+    CREATE TABLE IF NOT EXISTS member_roles (
+      open_id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('read', 'write', 'maintenance'))
+    );
     CREATE TABLE IF NOT EXISTS duties (
       day TEXT PRIMARY KEY, open_id TEXT NOT NULL, name TEXT NOT NULL,
       completed TEXT, note TEXT NOT NULL DEFAULT ''
@@ -60,6 +71,38 @@ export function openStore(filename, roster) {
     const insert = db.prepare('INSERT OR IGNORE INTO parts (id) VALUES (?)')
     for (const id of catalog.keys()) insert.run(id)
   })
+
+  const rosterById = new Map(roster.map(person => [person.openId, person]))
+  const getRole = db.prepare('SELECT role FROM member_roles WHERE open_id = ?')
+  const setRole = db.prepare(`
+    INSERT INTO member_roles (open_id, role) VALUES (?, ?)
+    ON CONFLICT (open_id) DO UPDATE SET role = excluded.role
+  `)
+
+  function member(openId) {
+    const person = rosterById.get(openId)
+    if (!person) return null
+    const role = person.role === 'admin' ? 'admin' : getRole.get(openId)?.role ?? person.role ?? 'write'
+    return { ...person, role }
+  }
+
+  function members() {
+    return roster.map(person => member(person.openId))
+  }
+
+  function updateRole(actorId, { openId, role, expectedRole }) {
+    if (!roles.includes(role) || !roles.includes(expectedRole)) throw problem(400, '请选择有效的成员权限')
+    if (typeof openId !== 'string' || !openId) throw problem(400, '请选择有效的成员')
+    return transaction(() => {
+      const allowed = editableRoles(member(actorId)?.role)
+      if (!allowed.includes(role)) throw problem(403, '你无权授予这项权限')
+      const target = member(openId)
+      if (!target) throw problem(404, '成员已不在名单中')
+      if (!allowed.includes(target.role)) throw problem(403, '你无权修改该成员的权限')
+      if (target.role !== expectedRole) throw problem(409, '该成员的权限已变更，请刷新后重试')
+      if (target.role !== role) setRole.run(openId, role)
+    })
+  }
 
   function drawers() {
     const states = new Map(db.prepare('SELECT * FROM parts').all().map(part => [part.id, part]))
@@ -214,7 +257,7 @@ export function openStore(filename, roster) {
       .run(now + delay, job.job)
   }
 
-  return { db, drawers, update, events, schedule, complete, queueNotifications, readyJobs, sent, retry }
+  return { db, member, members, updateRole, drawers, update, events, schedule, complete, queueNotifications, readyJobs, sent, retry }
 }
 
 export function readText(value, limit, label) {

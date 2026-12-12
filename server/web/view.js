@@ -53,10 +53,16 @@ function render(node, scope, page, skipLoop = false) {
       const deliver = event => page[attr]({ detail: { value: event.currentTarget.value } })
       element.addEventListener('input', event => { if (!event.isComposing) deliver(event) })
       element.addEventListener('compositionend', deliver)
+    } else if (name === 'bindchange') {
+      element.addEventListener('change', event => page[attr]({
+        currentTarget: event.currentTarget, detail: { value: event.currentTarget.value }
+      }))
+    } else if (name === 'binderror') {
+      element.addEventListener('error', () => page[attr]())
     } else if (name === 'value') {
       element.value = fill(attr, scope)
-    } else if (name === 'disabled') {
-      element.disabled = fill(attr, scope) === 'true'
+    } else if (name === 'disabled' || name === 'selected') {
+      element[name] = fill(attr, scope) === 'true'
     } else {
       element.setAttribute(name, fill(attr, scope))
     }

@@ -1,4 +1,5 @@
 [
-  { "name": "同学姓名", "openId": "ou_请替换为本应用下的OpenID" }
+  { "name": "管理员姓名", "openId": "ou_请替换为管理员的OpenID", "role": "admin" },
+  { "name": "同学姓名", "openId": "ou_请替换为成员的OpenID", "role": "write" }
 ]
 

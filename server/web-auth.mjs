@@ -12,7 +12,7 @@ function cookie(name, value, seconds) {
   return `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`
 }
 
-function fromCookie(req, name) {
+export function fromCookie(req, name) {
   return (req.headers.cookie || '').split(';')
     .map(entry => entry.trim())
     .find(entry => entry.startsWith(name + '='))?.slice(name.length + 1)
@@ -29,7 +29,7 @@ function expire(cache) {
   }
 }
 
-export function webAuth({ origin, identify, authorize, roster }) {
+export function webAuth({ origin, identify, authorize }) {
   const pending = new Map()
   const sessions = new Map()
   const redirectUri = origin + callbackPath
@@ -38,7 +38,7 @@ export function webAuth({ origin, identify, authorize, roster }) {
     const id = fromCookie(req, sessionCookie)
     const session = sessions.get(id)
     if (!session || session.expires <= Date.now()) return null
-    return { openId: session.openId, person: roster.get(session.openId) }
+    return session.profile
   }
 
   function begin(req, res) {
@@ -64,10 +64,12 @@ export function webAuth({ origin, identify, authorize, roster }) {
     if (params.has('error')) return loginPage(res, 403, '飞书授权没有完成，请重新登录。')
     const code = params.get('code')
     if (!code || code.length > 4096) return loginPage(res, 400, '飞书未返回有效授权码，请重新登录。')
-    let openId
+    let profile
     try {
-      openId = await identify({ code, verifier: flow.verifier, redirectUri })
-      if (!/^ou_[a-zA-Z0-9_-]+$/.test(openId)) throw new Error('飞书未返回有效 Open ID')
+      profile = await identify({ code, verifier: flow.verifier, redirectUri })
+      if (typeof profile.openId !== 'string' || !/^ou_[a-zA-Z0-9_-]+$/.test(profile.openId)) {
+        throw new Error('飞书未返回有效 Open ID')
+      }
     } catch (error) {
       console.error('飞书登录失败', error.message)
       const detail = error instanceof FeishuRequestError ? error.message + '。' : ''
@@ -76,7 +78,7 @@ export function webAuth({ origin, identify, authorize, roster }) {
     expire(sessions)
     sessions.delete(fromCookie(req, sessionCookie))
     const id = token()
-    sessions.set(id, { openId, expires: Date.now() + sessionSeconds * 1000 })
+    sessions.set(id, { profile, expires: Date.now() + sessionSeconds * 1000 })
     res.setHeader('Set-Cookie', [
       cookie(oauthCookie, '', 0),
       cookie(sessionCookie, id, sessionSeconds)
