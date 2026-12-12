@@ -1,4 +1,4 @@
-// 浏览器演示复用小程序的页面和后端；这里只适配该页用到的 TTML 和飞书 API。
+// 浏览器复用柜面模板；网页端登录由服务端会话处理。
 const root = document.getElementById('app')
 const toast = document.getElementById('toast')
 const template = fetch('/ui.ttml').then(response => response.text()).then(contents => {
@@ -7,19 +7,19 @@ const template = fetch('/ui.ttml').then(response => response.text()).then(conten
   return xml.documentElement
 })
 
-window.require = () => ({ apiOrigin: '' })
+window.require = () => ({ apiOrigin: '', useWebSession: true })
 window.tt = {
-  login({ success }) { success({ code: 'demo' }) },
   async request(options) {
     try {
       const response = await fetch(options.url, {
-        method: options.method, headers: options.header,
+        method: options.method, headers: options.header, credentials: 'same-origin',
         body: options.data && JSON.stringify(options.data)
       })
       options.success({ data: await response.json(), statusCode: response.status })
     } catch { options.fail() }
   },
   stopPullDownRefresh() {},
+  refreshLogin() { window.location.replace('/') },
   showToast({ title }) {
     clearTimeout(toast.timer)
     toast.textContent = title

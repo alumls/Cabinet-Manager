@@ -1,4 +1,5 @@
 .env
+.env.example
 roster.json
 runtime/
 __pycache__/

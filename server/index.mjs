@@ -1,9 +1,10 @@
 import { createServer } from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
-import { createHash, randomBytes } from 'node:crypto'
-import { appLink, feishuClient } from './feishu.mjs'
+import { feishuClient } from './feishu.mjs'
 import { boundary, localClock, monday, addDays } from './calendar.mjs'
 import { openStore, cabinetStates, reserveStates, problem, readText } from './store.mjs'
+import { publicOrigin, callbackPath } from './public-url.mjs'
+import { webAuth, loginPage, redirect } from './web-auth.mjs'
 
 const demo = process.argv.includes('--demo')
 const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
@@ -12,11 +13,12 @@ const rosterFile = process.env.ROSTER_FILE || 'roster.json'
 const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
 const enabled = !demo && process.env.ENABLE_NOTIFICATIONS === '1'
+const origin = demo ? '' : publicOrigin(process.env.PUBLIC_BASE_URL)
 const options = {
   dailyTime: process.env.DAILY_TIME || '09:00',
   weeklyTime: process.env.WEEKLY_TIME || '09:00',
   chatId: process.env.FEISHU_CHAT_ID,
-  link: appLink(appId || '')
+  link: origin + '/'
 }
 
 function loadRoster() {
@@ -49,9 +51,9 @@ if ([options.dailyTime, options.weeklyTime].some(time => !/^([01]\d|2[0-3]):[0-5
 
 const store = openStore(demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite', roster)
 const feishu = feishuClient(appId, appSecret)
-const sessions = new Map()
 const rosterById = new Map(roster.map(person => [person.openId, person]))
-const previewFiles = new Map([
+const auth = webAuth({ origin, identify: feishu.identify, authorize: feishu.authorize, roster: rosterById })
+const webFiles = new Map([
   ['/', ['text/html', './preview.html']],
   ['/preview.js', ['text/javascript', './preview.js']],
   ['/ui.js', ['text/javascript', '../miniapp/pages/cabinet/index.js']],
@@ -84,56 +86,55 @@ function json(res, status, data) {
   }).end(JSON.stringify(data))
 }
 
-function key(token) {
-  return createHash('sha256').update(token).digest('hex')
-}
-
 function getActor(req, today) {
   if (demo) {
     const display = store.schedule(today, roster[0]).today
     return roster.find(person => person.name === display.name) || roster[0]
   }
-  const token = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]
-  const session = token && sessions.get(key(token))
-  if (!session || session.expires < Date.now()) throw problem(401, '请重新登录')
+  const session = auth.signedIn(req)
+  if (!session) throw problem(401, '请重新登录')
+  if (!session.person) throw problem(403, '你还未加入机械组值日名单')
   return session.person
 }
 
 const server = createServer(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'same-origin')
+  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  if (!demo) res.setHeader('Strict-Transport-Security', 'max-age=86400')
   try {
     const now = new Date()
     const { date: today } = localClock(now)
     const url = new URL(req.url, 'http://localhost')
     const route = req.method + ' ' + url.pathname
     if (route === 'GET /health') return json(res, 200, { ok: true })
-    if (demo && req.method === 'GET' && previewFiles.has(url.pathname)) {
-      const [type, filename] = previewFiles.get(url.pathname)
+    if (!demo && req.method === 'POST' && req.headers.origin !== origin) {
+      throw problem(403, '请从正式网页地址提交')
+    }
+    if (!demo && route === 'GET /auth/feishu') {
+      if (auth.signedIn(req)?.person) return redirect(res, '/')
+      return auth.begin(req, res)
+    }
+    if (!demo && route === 'GET ' + callbackPath) {
+      return await auth.finish(req, res, url.searchParams)
+    }
+    if (!demo && route === 'POST /auth/logout') return auth.logout(req, res)
+    if (!demo && route === 'GET /') {
+      const session = auth.signedIn(req)
+      if (!session) return loginPage(res)
+      if (!session.person) {
+        return loginPage(res, 403, '你已完成飞书登录。请把 Open ID 发给管理员加入机械组值日名单。', session.openId)
+      }
+    }
+    if (!demo && route === 'GET /assets/cabinet.jpg') getActor(req, today)
+    if (req.method === 'GET' && webFiles.has(url.pathname)) {
+      const [type, filename] = webFiles.get(url.pathname)
       const payload = readFileSync(new URL(filename, import.meta.url))
       return res.writeHead(200, {
         'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8',
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
       }).end(payload)
-    }
-
-    if (route === 'POST /api/login') {
-      if (demo) return json(res, 200, { token: 'demo' })
-      const code = readText((await body(req)).code, 256, '登录码')
-      if (!code) throw problem(400, '飞书登录码为空')
-      let openId
-      try { openId = await feishu.identify(code) } catch (error) {
-        console.error(error.message)
-        throw problem(502, '飞书登录暂不可用，请重试')
-      }
-      const person = rosterById.get(openId)
-      if (!person) return json(res, 403, {
-        error: '你还未加入机械组值日名单。请把以下 Open ID 发给管理员。', openId
-      })
-      for (const [id, session] of sessions) {
-        if (session.expires <= now.getTime()) sessions.delete(id)
-      }
-      const token = randomBytes(32).toString('hex')
-      sessions.set(key(token), { person, expires: now.getTime() + 43_200_000 })
-      return json(res, 200, { token })
     }
 
     if (!url.pathname.startsWith('/api/')) throw problem(404, '页面不存在')
@@ -204,7 +205,12 @@ async function notify() {
 
 server.listen(port, host, () => {
   const address = server.address()
-  console.log(demo ? `预览 http://${host}:${address.port}/` : `服务已启动，端口 ${address.port}`)
+  if (demo) console.log(`预览 http://${host}:${address.port}/`)
+  else {
+    console.log(`服务已启动，本地地址 http://${host}:${address.port}/`)
+    console.log(`飞书网页主页 ${origin}/`)
+    console.log(`飞书 OAuth 回调 ${origin}${callbackPath}`)
+  }
   if (enabled) {
     void notify()
     setInterval(notify, 30_000)

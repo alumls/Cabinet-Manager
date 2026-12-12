@@ -3,6 +3,9 @@ import { test } from 'node:test'
 import { openStore } from '../server/store.mjs'
 import { localClock, boundary } from '../server/calendar.mjs'
 import { feishuClient } from '../server/feishu.mjs'
+import { webAuth } from '../server/web-auth.mjs'
+import { callbackPath, publicOrigin } from '../server/public-url.mjs'
+import { createHash } from 'node:crypto'
 
 const roster = [
   { name: '林同学', openId: 'ou_lin' },
@@ -68,19 +71,28 @@ test('北京周一生成下周七天排班和上周周报，日私信只发给�
   } finally { store.db.close() }
 })
 
-test('飞书免登与消息调用使用各自的凭证和收件人类型', async () => {
+test('飞书网页登录和机器人消息使用各自的凭证', async () => {
   const paths = []
   const mock = async (url, options) => {
     const path = new URL(url).pathname + new URL(url).search
     paths.push(path)
-    const payload = JSON.parse(options.body)
-    if (path.includes('app_access_token')) return Response.json({ code: 0, app_access_token: 'app-token', expire: 7200 })
-    if (path.includes('tenant_access_token')) return Response.json({ code: 0, tenant_access_token: 'tenant-token', expire: 7200 })
-    if (path.includes('tokenLoginValidate')) {
-      assert.equal(options.headers.Authorization, 'Bearer app-token')
-      assert.equal(payload.code, 'mock-code')
+    if (path === '/open-apis/authen/v2/oauth/token') {
+      assert.equal(new URL(url).origin, 'https://open.feishu.cn')
+      assert.equal(options.headers['Content-Type'], 'application/json')
+      assert.deepEqual(JSON.parse(options.body), {
+        grant_type: 'authorization_code', client_id: 'cli_mock', client_secret: 'secret',
+        code: 'mock-code', code_verifier: 'mock-verifier',
+        redirect_uri: 'https://cabinet.example.test:12345' + callbackPath
+      })
+      return Response.json({ code: 0, access_token: 'user-token' })
+    }
+    if (path === '/open-apis/authen/v1/user_info') {
+      assert.equal(options.method, 'GET')
+      assert.equal(options.headers.Authorization, 'Bearer user-token')
       return Response.json({ code: 0, data: { open_id: 'ou_user' } })
     }
+    const payload = JSON.parse(options.body)
+    if (path.includes('tenant_access_token')) return Response.json({ code: 0, tenant_access_token: 'tenant-token', expire: 7200 })
     assert.equal(options.headers.Authorization, 'Bearer tenant-token')
     assert.equal(path, '/open-apis/im/v1/messages?receive_id_type=chat_id')
     assert.equal(payload.receive_id, 'oc_group')
@@ -89,8 +101,75 @@ test('飞书免登与消息调用使用各自的凭证和收件人类型', async
     return Response.json({ code: 0, data: { message_id: 'om_mock' } })
   }
   const feishu = feishuClient('cli_mock', 'secret', mock)
-  assert.equal(await feishu.identify('mock-code'), 'ou_user')
+  const redirectUri = 'https://cabinet.example.test:12345' + callbackPath
+  const authorize = new URL(feishu.authorize({ redirectUri, state: 'abc', challenge: 'pkce' }))
+  assert.equal(authorize.origin, 'https://accounts.feishu.cn')
+  assert.equal(authorize.searchParams.get('redirect_uri'), redirectUri)
+  assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256')
+  assert.equal(await feishu.identify({ code: 'mock-code', verifier: 'mock-verifier', redirectUri }), 'ou_user')
   assert.equal(await feishu.send({ kind: 'chat_id', recipient: 'oc_group', message: '周报', uuid: 'sample-id' }), 'om_mock')
   assert.equal(paths.length, 4)
+})
+
+function captureResponse() {
+  return {
+    headers: {}, status: 0,
+    setHeader(name, value) { this.headers[name] = value },
+    writeHead(status, headers) {
+      this.status = status
+      Object.assign(this.headers, headers)
+      return this
+    },
+    end(body) { this.body = body }
+  }
+}
+
+test('网页授权校验发起浏览器，单次回调，并按机械组名单授予访问', async () => {
+  const origin = publicOrigin('https://cabinet.example.test:12345/')
+  assert.equal(origin, 'https://cabinet.example.test:12345')
+  for (const url of ['http://cabinet.example.test', 'https://cabinet.example.test/path', 'https://127.0.0.1:8791']) {
+    assert.throws(() => publicOrigin(url), /PUBLIC_BASE_URL/)
+  }
+  const people = new Map([[roster[0].openId, roster[0]]])
+  const attempts = []
+  let params
+  const auth = webAuth({
+    origin, roster: people,
+    authorize(input) {
+      params = input
+      return 'https://accounts.feishu.cn/authorize'
+    },
+    async identify(input) {
+      attempts.push(input)
+      return input.code === 'known' ? roster[0].openId : 'ou_new'
+    }
+  })
+  for (const code of ['known', 'new']) {
+    const res = captureResponse()
+    auth.begin({ headers: {} }, res)
+    assert.equal(res.status, 303)
+    assert.match(res.headers['Set-Cookie'], /HttpOnly; Secure; SameSite=Lax/)
+    assert.equal(params.redirectUri, origin + callbackPath)
+    const request = { headers: { cookie: res.headers['Set-Cookie'].split(';')[0] } }
+    const query = new URLSearchParams({ code, state: params.state })
+    const forged = captureResponse()
+    await auth.finish({ headers: {} }, forged, query)
+    assert.equal(forged.status, 400)
+    const count = attempts.length
+    const callback = captureResponse()
+    await auth.finish(request, callback, query)
+    assert.equal(callback.status, 303)
+    assert.equal(callback.headers.Location, '/')
+    assert.equal(attempts.length, count + 1)
+    assert.equal(createHash('sha256').update(attempts.at(-1).verifier).digest('base64url'), params.challenge)
+    const session = { headers: { cookie: callback.headers['Set-Cookie'][1].split(';')[0] } }
+    assert.equal(auth.signedIn(session).person, code === 'known' ? roster[0] : undefined)
+    const replay = captureResponse()
+    await auth.finish(request, replay, query)
+    assert.equal(replay.status, 400)
+    assert.equal(attempts.length, count + 1)
+    auth.logout(session, captureResponse())
+    assert.equal(auth.signedIn(session), null)
+  }
 })
 

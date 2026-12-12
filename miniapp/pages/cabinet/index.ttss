@@ -119,6 +119,11 @@ text { line-height: 1.45; }
 .save { margin-top: 14px; }
 .error-text { display: block; margin: 8px 0; color: #a93622; }
 .photo { display: block; width: 100%; height: auto; border-radius: 10px; }
+.login-page { max-width: 460px; margin: 12vh 16px 0; padding: 24px; }
+.login-page h1 { margin: 0 0 10px; font-size: 24px; }
+.login-page p { line-height: 1.65; }
+.login-button { display: inline-block; margin: 4px 0; text-decoration: none; }
+@media (min-width: 500px) { .login-page { margin-left: auto; margin-right: auto; } }
 #toast { position: fixed; z-index: 20; bottom: 25px; left: 50%; transform: translateX(-50%); color: white; background: #163d31; padding: 10px 17px; border-radius: 9px; }
 @media (max-width: 800px) {
   .layout { display: flex; flex-direction: column; }

@@ -1,4 +1,4 @@
-const { apiOrigin } = require('../../config')
+const { apiOrigin, useWebSession } = require('../../config')
 
 const tone = {
   '充足': 'good', '告急': 'low', '已下单': 'ordered',
@@ -108,6 +108,12 @@ Page({
   },
 
   async api(path, body) {
+    if (useWebSession) {
+      try { return await http(path, body) } catch (error) {
+        if (error.status === 401) tt.refreshLogin()
+        throw error
+      }
+    }
     if (!this.token) await this.authenticate()
     try {
       return await http(path, body, this.token)
