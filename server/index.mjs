@@ -23,12 +23,12 @@ const enabled = !demo && config.notifications.enabled && (dailyReminder.enabled 
 const origin = demo ? '' : publicOrigin(process.env.PUBLIC_BASE_URL)
 const notificationOptions = { ...config.notifications, link: origin + '/' }
 
-const roster = demo ? [
+const demoRoster = [
   { name: '林晓', openId: 'demo_0', role: 'admin' },
   { name: '陈宇', openId: 'demo_1', role: 'maintenance' },
   { name: '许然', openId: 'demo_2', role: 'write' },
   { name: '周禾', openId: 'demo_3', role: 'read' }
-] : readRoster(rosterFile)
+]
 if (!demo && (!/^cli_[a-zA-Z0-9]+$/.test(appId) || !appSecret)) {
   throw new Error('请设置 FEISHU_APP_ID 与 FEISHU_APP_SECRET，或运行 npm run demo')
 }
@@ -50,7 +50,7 @@ const auth = webAuth({
       return 'read'
     }) : 'read'
     const [initialLoginRole] = await Promise.all([roleCheck, cacheAvatar(profile)])
-    store.setRoster(mergeRosterProfiles(rosterFile, [profile], { initialLoginRole }))
+    mergeRosterProfiles(rosterFile, [profile], { initialLoginRole })
     store.recordFeishuLogin(profile)
   }
 })
@@ -96,16 +96,17 @@ function json(res, status, data) {
 function demoMember(req) {
   const openId = fromCookie(req, demoCookie)
   if (openId === demoSignedOut) return null
-  return store.member(openId) ?? store.member(roster[0].openId)
+  return store.member(openId) ?? store.member(demoRoster[0].openId)
 }
 
 function setDemoAccount(res, openId) {
   res.setHeader('Set-Cookie', `${demoCookie}=${openId}; Path=/; HttpOnly; SameSite=Strict`)
 }
 
-function reloadRoster() {
+function loadRoster() {
+  if (demo) return demoRoster
   try {
-    store.setRoster(readRoster(rosterFile))
+    return readRoster(rosterFile)
   } catch (error) {
     console.error('读取本地成员名单失败', error.message)
     throw problem(503, '暂时无法读取 roster.json，请检查成员名单')
@@ -120,7 +121,6 @@ function getActor(req) {
   }
   const session = auth.signedIn(req)
   if (!session) throw problem(401, '请重新登录')
-  reloadRoster()
   const person = store.member(session.openId)
   if (!person) throw problem(403, '你还未加入螺丝柜成员名单')
   return person
@@ -156,15 +156,25 @@ function profileData(actor) {
 
 function streamRole(req, res, actor) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' })
-  const send = message => {
-    if (!demo && auth.signedIn(req)?.openId !== actor.openId) return res.end()
-    res.write(message)
+  let lastRole
+  const send = () => {
+    if (res.writableEnded || res.destroyed) return
+    let current
+    try {
+      current = getActor(req)
+    } catch (error) {
+      if (error.status === 503) return res.write(': keep-alive\n\n')
+      return res.end('event: access-revoked\ndata: {}\n\n')
+    }
+    if (current.role === lastRole) return res.write(': keep-alive\n\n')
+    lastRole = current.role
+    res.write(`data: ${lastRole}\n\n`)
   }
   const streams = roleStreams.get(actor.openId) || new Set()
   roleStreams.set(actor.openId, streams)
   streams.add(send)
-  send(`data: ${actor.role}\n\n`)
-  const heartbeat = setInterval(() => send(': keep-alive\n\n'), 25000)
+  send()
+  const heartbeat = setInterval(send, 5000)
   heartbeat.unref()
   res.once('close', () => {
     clearInterval(heartbeat)
@@ -190,7 +200,7 @@ async function syncMembers(req, actor) {
       await Promise.all(profiles.slice(offset, offset + 6).map(cacheAvatar))
     }
     if (getActor(req).role !== 'admin') throw problem(403, '只有管理员可以更新飞书信息')
-    store.setRoster(mergeRosterProfiles(rosterFile, profiles))
+    mergeRosterProfiles(rosterFile, profiles)
     store.syncFeishuMembers(openIds, profiles)
     return { updated: profiles.length, skipped: openIds.length - profiles.length }
   } finally {
@@ -218,10 +228,7 @@ const server = createServer(async (req, res) => {
     }
     if (!demo && route === 'GET /auth/feishu') {
       const session = auth.signedIn(req)
-      if (session) {
-        reloadRoster()
-        if (store.member(session.openId)) return redirect(res, '/')
-      }
+      if (session && store.member(session.openId)) return redirect(res, '/')
       return auth.begin(req, res)
     }
     if (!demo && route === 'GET ' + callbackPath) {
@@ -233,7 +240,7 @@ const server = createServer(async (req, res) => {
       return redirect(res, '/')
     }
     if (demo && route === 'POST /auth/demo') {
-      setDemoAccount(res, roster[0].openId)
+      setDemoAccount(res, demoRoster[0].openId)
       return redirect(res, '/')
     }
     if (demo && (route === 'GET /' || route === 'GET /user') && !demoMember(req)) {
@@ -242,7 +249,6 @@ const server = createServer(async (req, res) => {
     if (!demo && (route === 'GET /' || route === 'GET /user')) {
       const session = auth.signedIn(req)
       if (!session) return url.pathname === '/' ? loginPage(res) : redirect(res, '/')
-      reloadRoster()
       if (!store.member(session.openId)) {
         if (url.pathname === '/user') return redirect(res, '/')
         return loginPage(res, 403, '你已完成飞书登录。请联系管理员核对柜面访问权限。', session.openId)
@@ -297,7 +303,7 @@ const server = createServer(async (req, res) => {
       const data = await body(req)
       const current = getActor(req)
       const role = store.updateRole(current.openId, data)
-      for (const send of roleStreams.get(data.openId) || []) send(`data: ${role}\n\n`)
+      for (const send of roleStreams.get(data.openId) || []) send()
       return json(res, 200, { ok: true, role, roleLabel: roleLabels[role] })
     }
     if (route === 'POST /api/user/sync-feishu') {
@@ -354,7 +360,6 @@ async function notify() {
   if (sending) return
   sending = true
   try {
-    reloadRoster()
     const now = new Date()
     const { date, time } = localClock(now)
     store.queueNotifications(date, time, notificationOptions)
@@ -402,9 +407,12 @@ server.once('error', async error => {
 
 server.listen(port, host, () => {
   try {
-    store = openStore(databaseFile, roster, demo ? undefined : updated => writeRoster(rosterFile, updated), config.dutySchedule)
+    store = openStore(databaseFile, {
+      readRoster: loadRoster,
+      writeRoster: demo ? undefined : updated => writeRoster(rosterFile, updated)
+    }, config.dutySchedule)
     if (!demo) {
-      store.setRoster(mergeRosterProfiles(rosterFile, store.savedFeishuProfiles(), { onlyMissing: true }))
+      mergeRosterProfiles(rosterFile, store.savedFeishuProfiles(), { onlyMissing: true })
       store.migrateMemberRoles()
     }
   } catch (error) {

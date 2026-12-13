@@ -81,6 +81,10 @@ mountCabinet({
         if (this.refreshing) await this.refreshing
         if (this.data.profile?.role !== event.data) await this.refresh(true)
       }
+      roleUpdates.addEventListener('access-revoked', () => {
+        roleUpdates.close()
+        window.location.replace('/')
+      })
     }
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.data.ready) void this.refresh(true)

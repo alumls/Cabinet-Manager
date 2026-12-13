@@ -25,7 +25,7 @@ export function problem(status, message) {
   return Object.assign(new Error(message), { status })
 }
 
-export function openStore(filename, initialRoster, persistRoster, dutySchedule = { enabled: true, weekdays: allWeekdays }) {
+export function openStore(filename, { readRoster, writeRoster }, dutySchedule = { enabled: true, weekdays: allWeekdays }) {
   if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true })
   const db = new DatabaseSync(filename)
   db.exec(`
@@ -83,14 +83,6 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
     for (const id of catalog.keys()) insert.run(id)
   })
 
-  let rosterById
-  let dutyRoster
-  function setRoster(roster) {
-    rosterById = new Map(roster.map(person => [person.openId, person]))
-    dutyRoster = roster.filter(person => person.source !== 'feishu')
-  }
-  setRoster(initialRoster)
-
   const rememberLogin = db.prepare('INSERT OR IGNORE INTO feishu_logins (open_id) VALUES (?)')
   const savedMember = db.prepare('SELECT avatar_url, avatar_type, active FROM feishu_members WHERE open_id = ?')
   const savedAvatar = db.prepare('SELECT avatar_type AS type, avatar_data AS data FROM feishu_members WHERE open_id = ? AND avatar_data IS NOT NULL')
@@ -113,45 +105,41 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
     ON CONFLICT (open_id) DO UPDATE SET role = excluded.role
   `)
 
-  function replaceRoster(roster) {
-    persistRoster(roster)
-    setRoster(roster)
-  }
-
   function migrateMemberRoles() {
-    if (!persistRoster) return
+    if (!writeRoster) return
     transaction(() => {
       const migration = 'member-roles-to-roster'
       if (db.prepare('SELECT name FROM app_migrations WHERE name = ?').get(migration)) return
       const overrides = new Map(db.prepare('SELECT open_id, role FROM member_roles').all().map(row => [row.open_id, row.role]))
       let changed = false
-      const roster = Array.from(rosterById.values(), person => {
+      const roster = readRoster().map(person => {
         const role = overrides.get(person.openId)
-        if (!role || role === person.role || (person.role === 'admin' && person.source !== 'feishu')) return person
+        if (!role || person.role != null) return person
         changed = true
         return { ...person, role }
       })
-      if (changed) replaceRoster(roster)
+      if (changed) writeRoster(roster)
       db.prepare('INSERT INTO app_migrations (name) VALUES (?)').run(migration)
     })
   }
 
-  function member(openId) {
-    if (!openId) return null
-    const person = rosterById.get(openId)
+  function memberProfile(person) {
     if (!person) return null
+    const { openId } = person
     const saved = savedMember.get(openId)
     if (person.source === 'feishu' && person.registeredOnLogin !== true && saved?.active !== 1) return null
-    const initialRole = person.source === 'feishu'
-      ? (person.role === 'admin' ? 'read' : person.role ?? 'read')
-      : person.role ?? 'write'
-    const role = persistRoster || initialRole === 'admin' ? initialRole : getRole.get(openId)?.role ?? initialRole
+    const rosterRole = person.role ?? (person.source === 'feishu' ? 'read' : 'write')
+    const role = writeRoster || rosterRole === 'admin' ? rosterRole : getRole.get(openId)?.role ?? rosterRole
     const avatarUrl = saved?.avatar_type ? '/api/member-avatar?openId=' + encodeURIComponent(openId) : ''
     return { openId, name: person.name, role, avatarUrl }
   }
 
+  function member(openId) {
+    return openId ? memberProfile(readRoster().find(person => person.openId === openId)) : null
+  }
+
   function members() {
-    return Array.from(rosterById.keys(), member).filter(Boolean)
+    return readRoster().map(memberProfile).filter(Boolean)
   }
 
   function saveProfile(profile, active) {
@@ -170,7 +158,7 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
   }
 
   function feishuSyncIds() {
-    return [...new Set([...rosterById.keys(), ...knownFeishuIds.all().map(row => row.open_id)])]
+    return [...new Set([...readRoster().map(person => person.openId), ...knownFeishuIds.all().map(row => row.open_id)])]
   }
 
   function hasSavedAvatar(openId, avatarUrl) {
@@ -199,22 +187,25 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
   function updateRole(actorId, { openId, role, expectedRole }) {
     if (!roles.includes(role) || !roles.includes(expectedRole)) throw problem(400, '请选择有效的成员权限')
     if (typeof openId !== 'string' || !openId) throw problem(400, '请选择有效的成员')
-    return transaction(() => {
-      const allowed = editableRoles(member(actorId)?.role)
+    transaction(() => {
+      const roster = readRoster()
+      const allowed = editableRoles(memberProfile(roster.find(person => person.openId === actorId))?.role)
       if (!allowed.includes(role)) throw problem(403, '你无权授予这项权限')
-      const target = member(openId)
+      const target = memberProfile(roster.find(person => person.openId === openId))
       if (!target) throw problem(404, '成员已不在名单中')
       if (!allowed.includes(target.role)) throw problem(403, '你无权修改该成员的权限')
       if (target.role !== expectedRole) throw problem(409, '该成员的权限已变更，请刷新后重试')
       if (target.role !== role) {
-        if (persistRoster) {
-          replaceRoster(Array.from(rosterById.values(), person => person.openId === openId ? { ...person, role } : person))
+        if (writeRoster) {
+          writeRoster(roster.map(person => person.openId === openId ? { ...person, role } : person))
         } else {
           setRole.run(openId, role)
         }
       }
-      return role
     })
+    const updated = member(openId)
+    if (!updated) throw problem(404, '成员已不在名单中')
+    return updated.role
   }
 
   function drawers() {
@@ -269,8 +260,9 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
   const saveDuty = db.prepare('INSERT INTO duties (day, open_id, name) VALUES (?, ?, ?)')
   const dutyDays = new Set(dutySchedule.weekdays)
 
-  function extendDuties(lastDay, through, save) {
+  function extendDuties(roster, lastDay, through, save) {
     const forecast = new Map()
+    const dutyRoster = roster.filter(person => person.source !== 'feishu')
     if (!dutySchedule.enabled || !dutyRoster.length) return forecast
     let last = getLastDuty.get()
     for (let date = last ? addDays(last.day, 1) : lastDay; date <= through; date = addDays(date, 1)) {
@@ -286,9 +278,11 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
 
   function schedule(today, actor) {
     return transaction(() => {
-      extendDuties(today, today, true)
+      const roster = readRoster()
+      const rosterById = new Map(roster.map(person => [person.openId, person]))
+      extendDuties(roster, today, today, true)
       const start = monday(today)
-      const forecast = extendDuties(today, addDays(start, 13), false)
+      const forecast = extendDuties(roster, today, addDays(start, 13), false)
       const days = Array.from({ length: 14 }, (_, index) => {
         const day = addDays(start, index)
         const duty = getDuty.get(day) ?? forecast.get(day)
@@ -310,7 +304,7 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
   function complete(today, data, actor, now) {
     const note = readText(data.note, 200, '巡检备注')
     return transaction(() => {
-      extendDuties(today, today, true)
+      extendDuties(readRoster(), today, today, true)
       const duty = getDuty.get(today)
       if (duty?.open_id !== actor.openId) throw problem(403, '只有当天值日人可以提交巡检')
       if (!duty.completed) db.prepare('UPDATE duties SET completed = ?, note = ? WHERE day = ?')
@@ -326,7 +320,8 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
 
   function queueNotifications(date, time, { dailyReminder, weeklyReport, chatId, link }) {
     transaction(() => {
-      extendDuties(date, date, true)
+      const roster = readRoster()
+      extendDuties(roster, date, date, true)
       const duty = getDuty.get(date)
       if (duty && dailyReminder.enabled && time >= dailyReminder.time && !getJob.get('daily-' + date)) {
         const instruction = duty.completed ? '你已提交今日巡检。' : '请更新需要补充或已补充的规格，再提交今日巡检。'
@@ -342,7 +337,7 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
         if (weeklyReport.includeNextWeekDuty) {
           const nextMonday = addDays(currentMonday, 7)
           const nextSunday = addDays(currentMonday, 13)
-          extendDuties(date, nextSunday, true)
+          extendDuties(roster, date, nextSunday, true)
           const plan = db.prepare('SELECT day, name FROM duties WHERE day BETWEEN ? AND ? ORDER BY day').all(nextMonday, nextSunday)
           nextWeekLines.push('【机械组 · 下周螺丝柜值班】', ...(plan.length ? plan.map(row => `${row.day}  ${row.name}`) : ['下周暂无排班。']), '')
         }
@@ -387,7 +382,7 @@ export function openStore(filename, initialRoster, persistRoster, dutySchedule =
   }
 
   return {
-    db, member, members, setRoster, updateRole, migrateMemberRoles, recordFeishuLogin,
+    db, member, members, updateRole, migrateMemberRoles, recordFeishuLogin,
     savedFeishuProfiles, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
     drawers, update, events, schedule, dutyOpenId, complete, queueNotifications, readyJobs, sent, retry
   }
