@@ -75,6 +75,8 @@ export async function mountCabinet(page) {
   try {
     const blueprint = await template
     let pending = false
+    let openDialogs = []
+    const dialogOrigins = new Map()
     function paint() {
       const active = document.activeElement
       const focusLabel = active?.getAttribute('aria-label')
@@ -83,12 +85,28 @@ export async function mountCabinet(page) {
       const panels = [...root.querySelectorAll('.panel')].map(panel => panel.scrollTop)
       root.replaceChildren(render(blueprint, page.data, page))
       root.querySelectorAll('.panel').forEach((panel, index) => { panel.scrollTop = panels[index] || 0 })
-      if (focusLabel) {
-        const replacement = root.querySelector('[aria-label="' + CSS.escape(focusLabel) + '"]')
-        replacement?.focus({ preventScroll: true })
-        if (selection !== undefined && selection !== null) replacement?.setSelectionRange(selection, last)
+      const dialogs = [...root.querySelectorAll('.overlay')]
+      const topDialog = dialogs.at(-1)
+      const dialogIds = dialogs.map(dialog => dialog.querySelector('.panel').getAttribute('aria-labelledby'))
+      const opened = dialogIds.length > openDialogs.length
+      const closed = dialogIds.length < openDialogs.length
+      if (opened) dialogOrigins.set(dialogIds.at(-1), focusLabel)
+      if (topDialog) for (const section of root.children) section.inert = section !== topDialog
+      const restoreLabel = closed ? dialogOrigins.get(openDialogs.at(-1)) : focusLabel
+      if (closed) dialogOrigins.delete(openDialogs.at(-1))
+      openDialogs = dialogIds
+      const focusScope = topDialog || root
+      const replacement = restoreLabel && focusScope.querySelector('[aria-label="' + CSS.escape(restoreLabel) + '"]')
+      if (!opened && replacement) {
+        replacement.focus({ preventScroll: true })
+        if (!closed && selection !== undefined && selection !== null) replacement.setSelectionRange(selection, last)
+      } else if (opened || closed) {
+        topDialog?.querySelector('.close')?.focus({ preventScroll: true })
       }
     }
+    root.addEventListener('keydown', event => {
+      if (event.key === 'Escape') event.target.closest('.panel')?.querySelector('.close')?.click()
+    })
     page.setData = changes => {
       Object.assign(page.data, changes)
       if (!pending) {

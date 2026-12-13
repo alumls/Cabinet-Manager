@@ -11,6 +11,10 @@ const tabs = [
 ]
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
+function shortDate(day) {
+  return day.slice(5).replace('-', '.')
+}
+
 function formattedTime(iso) {
   const china = new Date(new Date(iso).getTime() + 8 * 3600 * 1000).toISOString()
   return china.slice(5, 16).replace('T', ' ')
@@ -37,7 +41,7 @@ function statusOf(parts) {
 function markOptions(options, selected) {
   return options.map(value => {
     const picked = value === selected
-    return { value, selected: picked, css: 'choice ' + tone[value] + (picked ? ' picked' : '') }
+    return { value, selected: picked, css: picked ? 'choice picked' : 'choice' }
   })
 }
 
@@ -50,11 +54,11 @@ mountCabinet({
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
     loading: true, ready: false, error: '', query: '', filter: '全部',
     adminPage: false, canWrite: false, profile: null, members: [], adminSaving: false, adminMessage: '',
-    rows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
+    rows: [], previewRows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
     allPeriodClass: 'chip active', lastPeriodClass: 'chip', historyEmpty: false,
-    showDrawer: false, showEdit: false, showInspection: false,
+    showDrawer: false, showEdit: false, showInspection: false, showPhoto: false,
     note: '', inspectionNote: '', submitError: '', saving: false
   },
 
@@ -181,13 +185,21 @@ mountCabinet({
   },
 
   setDuty(duty) {
-    const decorate = week => week.map((day, index) => Object.assign({}, day, {
-      label: weekdays[index], shortDate: day.day.slice(5),
-      rowClass: 'duty-row' + (day.today ? ' is-today' : '')
-    }))
+    const canInspect = this.data.canWrite && duty.today.mine && !duty.today.completed
+    const weekView = (title, week, canSubmit = false) => ({
+      title, canSubmit,
+      range: shortDate(week[0].day) + ' – ' + shortDate(week.at(-1).day),
+      days: week.map((day, index) => ({
+        ...day, label: weekdays[index], shortDate: shortDate(day.day),
+        rowClass: day.today ? 'duty-row is-today' : 'duty-row',
+        statusLabel: day.completed ? '已巡检' : '待巡检',
+        statusClass: day.completed ? 'badge good' : 'badge pending',
+        showStatus: day.completed || day.today
+      }))
+    })
     this.setData({
-      today: duty.today, canInspect: this.data.canWrite && duty.today.mine && !duty.today.completed,
-      currentWeek: decorate(duty.current), nextWeek: decorate(duty.next),
+      today: duty.today, canInspect,
+      dutyWeeks: [weekView('本周值日', duty.current, canInspect), weekView('下周值日', duty.next)],
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
     })
   },
@@ -205,11 +217,11 @@ mountCabinet({
         includesQuery(part, drawer, q) && (filter === '全部' || filter === part.cabinet))
       if (searching) matches.forEach(part =>
         result.push(Object.assign(partView(part), { drawerId: drawer.id })))
-      const visibleStatus = statusOf(matches)
+      const status = statusOf(drawer.parts)
       const kinds = [...new Set(drawer.parts.map(part => part.kind))]
       return {
-        id: drawer.id, caption: kinds.join(' / ') || '未登记', count: matches.length,
-        css: 'drawer ' + (visibleStatus ? tone[visibleStatus] : 'muted')
+        id: drawer.id, caption: kinds.join(' / ') || '未登记', status: status || '未登记',
+        css: 'drawer ' + (tone[status] || 'muted') + (filter !== '全部' && !matches.length ? ' filtered-out' : '')
       }
     })
     const rows = Array.from({ length: 15 }, (_, index) => ({
@@ -217,7 +229,7 @@ mountCabinet({
       cells: cells.slice(index * 5, index * 5 + 5)
     }))
     this.setData({
-      rows, searching, searchResults: result, hasResults: result.length > 0,
+      rows, previewRows: rows.slice(0, 3), searching, searchResults: result, hasResults: result.length > 0,
       metrics: filters.slice(1).map(value => ({
         value, count: counts[value], css: 'metric ' + tone[value]
       })),
@@ -232,10 +244,11 @@ mountCabinet({
   },
 
   openTab(tab) {
+    if (tab !== this.data.tab) window.scrollTo(0, 0)
     this.setData({
       tab,
       showCabinet: tab === 'cabinet', showDuty: tab === 'duty', showHistory: tab === 'history',
-      tabs: tabs.map(item => Object.assign({}, item, { css: 'tab' + (item.id === tab ? ' active' : '') }))
+      tabs: tabs.map(item => ({ ...item, active: item.id === tab, css: item.id === tab ? 'tab active' : 'tab' }))
     })
   },
 
@@ -251,6 +264,10 @@ mountCabinet({
     this.renderCabinet()
   },
 
+  openPhoto() { this.setData({ showPhoto: true }) },
+
+  closePhoto() { this.setData({ showPhoto: false }) },
+
   setFilter(event) {
     this.setData({ filter: event.currentTarget.dataset.value })
     this.renderCabinet()
@@ -263,11 +280,10 @@ mountCabinet({
   setDrawer(id) {
     const drawer = this.drawers.find(item => item.id === id)
     if (!drawer) return
-    const column = this.data.columns.indexOf(id[0]) + 1
-    const row = Number(id.slice(1))
+    const layer = id.slice(1).padStart(2, '0')
     const parts = drawer.parts.map(partView)
     this.setData({
-      showDrawer: true, drawer: { id, parts, hasParts: parts.length > 0, position: '从左第 ' + column + ' 列 · 从上第 ' + row + ' 层' }
+      showDrawer: true, drawer: { id, parts, hasParts: parts.length > 0, position: `${id[0]} 列 · 第 ${layer} 层` }
     })
   },
 
@@ -393,12 +409,19 @@ mountCabinet({
       if (before) url += '&before=' + before
       const result = await this.api(url)
       if (request !== this.historyRequest) return
-      const entries = result.entries.map(row => ({
-        id: row.id, date: formattedTime(row.at), actor: row.actor, note: row.note,
-        title: row.part ? row.part.drawerId + ' · ' + row.part.kind + ' ' + row.part.spec : row.part_id,
-        detail: row.fieldName + ' · ' + (row.previous || '未填写') + ' → ' + (row.value || '未填写'),
-        css: 'history-dot ' + (tone[row.value] || 'pending')
-      }))
+      const entries = result.entries.map(row => {
+        const previous = row.previous || '未填写'
+        const current = row.value || '未填写'
+        const statusTone = row.field === 'location' ? '' : tone[row.value] || ''
+        return {
+          id: row.id, date: formattedTime(row.at), actor: row.actor, note: row.note,
+          title: row.part ? row.part.drawerId + ' · ' + row.part.kind + ' ' + row.part.spec : row.part_id,
+          fieldName: row.fieldName, previous, current,
+          detail: `${row.fieldName} · ${previous} → ${current}`,
+          badgeClass: 'badge ' + statusTone,
+          css: 'history-dot ' + statusTone
+        }
+      })
       const history = before ? this.data.history.concat(entries) : entries
       this.setData({
         history, recent: period === 'all' ? history.slice(0, 3) : this.data.recent,
