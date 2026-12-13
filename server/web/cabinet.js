@@ -35,7 +35,10 @@ function statusOf(parts) {
 }
 
 function markOptions(options, selected) {
-  return options.map(value => ({ value, css: 'choice ' + tone[value] + (value === selected ? ' picked' : '') }))
+  return options.map(value => {
+    const picked = value === selected
+    return { value, selected: picked, css: 'choice ' + tone[value] + (picked ? ' picked' : '') }
+  })
 }
 
 function roleOptions(roles, selected) {
@@ -52,7 +55,7 @@ mountCabinet({
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
     allPeriodClass: 'chip active', lastPeriodClass: 'chip', historyEmpty: false,
     showDrawer: false, showEdit: false, showInspection: false,
-    showPhoto: false, note: '', inspectionNote: '', submitError: '', saving: false
+    note: '', inspectionNote: '', submitError: '', saving: false
   },
 
   onLoad() {
@@ -413,8 +416,6 @@ mountCabinet({
     if (this.data.historyPeriod !== 'all') this.setPeriod({ currentTarget: { dataset: { period: 'all' } } })
   },
 
-  showCabinetPhoto() { this.setData({ showPhoto: true }) },
-  closePhoto() { this.setData({ showPhoto: false }) },
   noop() {}
 })
 

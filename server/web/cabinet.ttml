@@ -40,7 +40,7 @@
   <block tt:if="{{ready}}">
     <section tt:if="{{adminPage}}" class="workspace card management" aria-labelledby="management-title">
       <view class="section-heading">
-        <view><h1 id="management-title" class="section-title">成员权限</h1><text class="section-caption">管理值日名单中成员对螺丝柜的访问权限。</text></view>
+        <view><h1 id="management-title" class="section-title">成员权限</h1><text class="section-caption supporting-copy">管理值日名单中成员对螺丝柜的访问权限。</text></view>
       </view>
       <text tt:if="{{adminMessage}}" class="error-text" role="alert">{{adminMessage}}</text>
       <text tt:if="{{adminSaving}}" class="muted-copy" role="status">正在保存权限…</text>
@@ -61,7 +61,6 @@
         <view class="hero-content">
           <h1 id="cabinet-title" class="hero-title">螺丝柜管理</h1>
           <p class="hero-detail">按规格搜索，或从柜面找到对应抽屉。</p>
-          <button class="secondary photo-link" bindtap="showCabinetPhoto">查看柜体实物图 <text aria-hidden="true">↗</text></button>
         </view>
       </section>
 
@@ -147,7 +146,7 @@
       </view>
 
       <view tt:if="{{showHistory}}" class="card log">
-        <view class="section-heading"><view><text class="section-title">变更日志</text><text class="section-caption">按时间查看柜内状态、备用箱状态和位置的变化</text></view></view>
+        <view class="section-heading"><view><text class="section-title">变更日志</text><text class="section-caption supporting-copy">按时间查看柜内状态、备用箱状态和位置的变化</text></view></view>
         <view class="filters">
           <button class="{{allPeriodClass}}" data-period="all" bindtap="setPeriod">全部</button>
           <button class="{{lastPeriodClass}}" data-period="last" bindtap="setPeriod">上周</button>
@@ -191,11 +190,11 @@
       </view>
       <text class="field-label">柜内状态</text>
       <view class="choices">
-        <button tt:for="{{cabinetOptions}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" bindtap="pickCabinet"><text class="dot"></text>{{item.value}}</button>
+        <button tt:for="{{cabinetOptions}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" aria-pressed="{{item.selected}}" bindtap="pickCabinet"><text class="dot"></text>{{item.value}}</button>
       </view>
       <text class="field-label">备用箱状态</text>
       <view class="choices">
-        <button tt:for="{{reserveOptions}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" bindtap="pickReserve"><text class="dot"></text>{{item.value}}</button>
+        <button tt:for="{{reserveOptions}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" aria-pressed="{{item.selected}}" bindtap="pickReserve"><text class="dot"></text>{{item.value}}</button>
       </view>
       <text class="field-label">备用箱位置</text>
       <input class="input" value="{{part.location}}" bindinput="setLocation" placeholder="例如 2 号备货箱（可选）" maxlength="80" aria-label="备用箱位置"/>
@@ -219,15 +218,6 @@
       <textarea class="textarea" value="{{inspectionNote}}" bindinput="setInspectionNote" placeholder="巡检备注（可选）" maxlength="200" aria-label="巡检备注"></textarea>
       <text tt:if="{{submitError}}" class="error-text">{{submitError}}</text>
       <button class="primary full save" bindtap="saveInspection" disabled="{{saving}}">确认提交</button>
-    </view>
-  </scroll-view>
-</view>
-
-<view tt:if="{{showPhoto}}" class="overlay above" bindtap="closePhoto">
-  <scroll-view scroll-y="true" class="panel photo-panel" catchtap="noop">
-    <view class="panel-inner">
-      <view class="section-heading"><text class="section-title">柜体实物图</text><button class="close" bindtap="closePhoto" aria-label="关闭照片">×</button></view>
-      <image class="photo" src="/assets/cabinet.jpg" mode="widthFix" alt="机械组螺丝柜的抽屉布局"></image>
     </view>
   </scroll-view>
 </view>

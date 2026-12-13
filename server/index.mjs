@@ -69,9 +69,12 @@ const webFiles = new Map([
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
   ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
-  ['/assets/Geist-Variable.woff2', ['font/woff2', './web/fonts/Geist-Variable.woff2']],
-  ['/assets/GeistMono-Variable.woff2', ['font/woff2', './web/fonts/GeistMono-Variable.woff2']],
-  ['/assets/cabinet.jpg', ['image/jpeg', './web/cabinet.jpg']]
+  ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-200W.woff2']],
+  ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-400W.woff2']],
+  ['/assets/LXGW975HeiSC-500W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-500W.woff2']],
+  ['/assets/LXGW975HeiSC-200W-extended.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-200W-extended.woff2']],
+  ['/assets/LXGW975HeiSC-400W-extended.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-400W-extended.woff2']],
+  ['/assets/LXGW975HeiSC-500W-extended.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-500W-extended.woff2']]
 ])
 
 async function body(req) {
@@ -171,13 +174,13 @@ const server = createServer(async (req, res) => {
       if (!demo && !auth.signedIn(req)) return redirect(res, '/')
       requireManagement(getActor(req))
     }
-    if (!demo && route === 'GET /assets/cabinet.jpg') getActor(req)
     if (req.method === 'GET' && webFiles.has(url.pathname)) {
       const [type, filename] = webFiles.get(url.pathname)
       const payload = readFileSync(new URL(filename, import.meta.url))
       return res.writeHead(200, {
         'Content-Type': type.startsWith('text/') ? type + '; charset=utf-8' : type,
-        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'
+        'Cache-Control': type.startsWith('font/') ? 'public, max-age=86400' : 'no-store',
+        'X-Content-Type-Options': 'nosniff'
       }).end(payload)
     }
 
