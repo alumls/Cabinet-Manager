@@ -186,6 +186,10 @@ export function openStore(filename, roster) {
     })
   }
 
+  function dutyOpenId(day) {
+    return getDuty.get(day)?.open_id
+  }
+
   function complete(today, data, actor, now) {
     const note = readText(data.note, 200, '巡检备注')
     return transaction(() => {
@@ -257,7 +261,7 @@ export function openStore(filename, roster) {
       .run(now + delay, job.job)
   }
 
-  return { db, member, members, updateRole, drawers, update, events, schedule, complete, queueNotifications, readyJobs, sent, retry }
+  return { db, member, members, updateRole, drawers, update, events, schedule, dutyOpenId, complete, queueNotifications, readyJobs, sent, retry }
 }
 
 export function readText(value, limit, label) {

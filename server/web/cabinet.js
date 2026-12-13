@@ -58,6 +58,7 @@ mountCabinet({
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
     allPeriodClass: 'chip active', lastPeriodClass: 'chip', historyEmpty: false,
+    dutyAvatarUrl: '',
     showDrawer: false, showEdit: false, showInspection: false, showPhoto: false,
     note: '', inspectionNote: '', submitError: '', saving: false
   },
@@ -176,6 +177,7 @@ mountCabinet({
       this.renderCabinet()
       if (this.data.showDrawer) this.setDrawer(this.data.drawer.id)
       this.setData({ ready: true })
+      if (!result.demo) void this.loadDutyAvatar(result.duty.today.day)
       await this.loadHistory()
     } catch (error) {
       this.setData({ error: error.message })
@@ -183,6 +185,19 @@ mountCabinet({
       this.setData({ loading: false })
     }
   },
+
+  async loadDutyAvatar(day) {
+    try {
+      const result = await this.api('/api/duty-avatar')
+      if (result.day === day && this.data.today?.day === day) {
+        this.setData({ dutyAvatarUrl: result.avatarUrl })
+      }
+    } catch {
+      // The duty card can display its placeholder without an avatar.
+    }
+  },
+
+  hideDutyAvatar() { this.setData({ dutyAvatarUrl: '' }) },
 
   setDuty(duty) {
     const canInspect = this.data.canWrite && duty.today.mine && !duty.today.completed
@@ -199,6 +214,7 @@ mountCabinet({
     })
     this.setData({
       today: duty.today, canInspect,
+      dutyAvatarUrl: this.data.today?.day === duty.today.day ? this.data.dutyAvatarUrl : '',
       dutyWeeks: [weekView('本周值日', duty.current, canInspect), weekView('下周值日', duty.next)],
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
     })

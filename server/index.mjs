@@ -192,6 +192,15 @@ const server = createServer(async (req, res) => {
         cabinetStates, reserveStates, demo, ...profileData(actor)
       })
     }
+    if (route === 'GET /api/duty-avatar') {
+      const openId = store.dutyOpenId(today)
+      let avatarUrl = ''
+      if (!demo && store.member(openId)) {
+        const sessionAvatar = openId === actor.openId ? actor.avatarUrl : ''
+        avatarUrl = sessionAvatar || await feishu.memberAvatar(openId)
+      }
+      return json(res, 200, { day: today, avatarUrl })
+    }
     if (route === 'GET /api/admin/members') {
       const allowed = requireManagement(actor)
       return json(res, 200, {

@@ -112,7 +112,13 @@
           <view class="side">
             <view class="card side-card">
               <view class="section-heading"><text class="section-title">今日值日</text><text class="section-date">{{todayDate}}</text></view>
-              <view class="duty-person"><text class="person-mark">值</text><view><text class="person-name">{{today.name}}</text><text tt:if="{{today.completed}}" class="section-caption">已提交巡检</text><text tt:if="{{!today.completed}}" class="section-caption">待提交巡检</text></view></view>
+              <view class="duty-person">
+                <view class="person-mark">
+                  <image tt:if="{{dutyAvatarUrl}}" src="{{dutyAvatarUrl}}" alt="" binderror="hideDutyAvatar"></image>
+                  <text tt:if="{{!dutyAvatarUrl}}" aria-hidden="true">值</text>
+                </view>
+                <view><text class="person-name">{{today.name}}</text><text tt:if="{{today.completed}}" class="section-caption">已提交巡检</text><text tt:if="{{!today.completed}}" class="section-caption">待提交巡检</text></view>
+              </view>
               <button tt:if="{{canInspect}}" class="primary full" bindtap="openInspection">提交今日巡检</button>
               <button tt:if="{{!canInspect}}" class="secondary full" data-tab="duty" bindtap="setTab">查看排班</button>
             </view>

@@ -21,6 +21,7 @@ export class FeishuRequestError extends Error {
 
 export function feishuClient(appId, appSecret, http = fetch) {
   let cachedTenant
+  let cachedAvatar
   async function request(path, { body, token, stage = path } = {}) {
     const headers = {}
     if (body) headers['Content-Type'] = 'application/json'
@@ -54,6 +55,15 @@ export function feishuClient(appId, appSecret, http = fetch) {
     return value
   }
 
+  async function lookupAvatar(openId) {
+    const { data } = await request('/contact/v3/users/' + encodeURIComponent(openId) + '?user_id_type=open_id', {
+      token: await tenantToken(), stage: '读取飞书值日头像'
+    })
+    const user = data?.user
+    if (user?.open_id !== openId) return ''
+    return avatarUrl(user.avatar?.avatar_72) || avatarUrl(user.avatar?.avatar_240)
+  }
+
   return {
     authorize({ redirectUri, state, challenge }) {
       const url = new URL('/open-apis/authen/v1/authorize', accounts)
@@ -81,6 +91,19 @@ export function feishuClient(appId, appSecret, http = fetch) {
         openId: data.open_id,
         avatarUrl: avatarUrl(data.avatar_thumb) || avatarUrl(data.avatar_url)
       }
+    },
+    memberAvatar(openId) {
+      if (cachedAvatar?.openId === openId && cachedAvatar.expires > Date.now()) return cachedAvatar.result
+      const entry = { openId, expires: Infinity }
+      entry.result = lookupAvatar(openId).catch(error => {
+        console.warn('值日头像暂不可用', error.message)
+        return ''
+      }).then(url => {
+        entry.expires = Date.now() + (url ? 3600 : 300) * 1000
+        return url
+      })
+      cachedAvatar = entry
+      return entry.result
     },
     async send(job) {
       const { data } = await request('/im/v1/messages?receive_id_type=' + job.kind, {
