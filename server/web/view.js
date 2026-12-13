@@ -58,7 +58,7 @@ function render(node, scope, page, skipLoop = false) {
         currentTarget: event.currentTarget, detail: { value: event.currentTarget.value }
       }))
     } else if (name === 'binderror') {
-      element.addEventListener('error', () => page[attr]())
+      element.addEventListener('error', event => page[attr](event))
     } else if (name === 'value') {
       element.value = fill(attr, scope)
     } else if (name === 'disabled' || name === 'selected') {

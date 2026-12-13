@@ -4,13 +4,14 @@ import { avatarSources, feishuClient } from './feishu.mjs'
 import { boundary, localClock, monday, addDays } from './calendar.mjs'
 import { openStore, cabinetStates, reserveStates, roleLabels, editableRoles, problem, readText } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
-import { fromCookie, webAuth, loginPage, redirect } from './web-auth.mjs'
+import { fromCookie, webAuth, loginPage, demoLoginPage, redirect } from './web-auth.mjs'
 
 const demo = process.argv.includes('--demo')
 const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
 const port = demo ? 8791 : 8793
 const mode = demo ? 'demo' : 'production'
 const demoCookie = 'cabinet_demo_account'
+const demoSignedOut = 'signed-out'
 const rosterFile = process.env.ROSTER_FILE || 'roster.json'
 const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
@@ -60,11 +61,15 @@ if (!demo && [options.dailyTime, options.weeklyTime].some(time => !/^([01]\d|2[0
 
 const databaseFile = demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite'
 let store
+let syncingMembers = false
 const feishu = feishuClient(appId, appSecret)
-const auth = webAuth({ origin, identify: feishu.identify, authorize: feishu.authorize })
+const auth = webAuth({
+  origin, identify: feishu.identify, authorize: feishu.authorize,
+  onSignIn: profile => store.recordFeishuLogin(profile.openId)
+})
 const webFiles = new Map([
   ['/', ['text/html', './web/index.html']],
-  ['/admin', ['text/html', './web/index.html']],
+  ['/user', ['text/html', './web/index.html']],
   ['/cabinet-view.js', ['text/javascript', './web/view.js']],
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
@@ -101,13 +106,27 @@ function json(res, status, data) {
   }).end(JSON.stringify(data))
 }
 
+function demoMember(req) {
+  const openId = fromCookie(req, demoCookie)
+  if (openId === demoSignedOut) return null
+  return store.member(openId) ?? store.member(roster[0].openId)
+}
+
+function setDemoAccount(res, openId) {
+  res.setHeader('Set-Cookie', `${demoCookie}=${openId}; Path=/; HttpOnly; SameSite=Strict`)
+}
+
 function getActor(req) {
-  if (demo) return store.member(fromCookie(req, demoCookie)) ?? store.member(roster[0].openId)
+  if (demo) {
+    const person = demoMember(req)
+    if (!person) throw problem(401, '请重新登录')
+    return person
+  }
   const session = auth.signedIn(req)
   if (!session) throw problem(401, '请重新登录')
   const person = store.member(session.openId)
-  if (!person) throw problem(403, '你还未加入机械组值日名单')
-  return { ...person, avatarUrl: session.avatarUrl }
+  if (!person) throw problem(403, '你还未加入螺丝柜成员名单')
+  return { ...person, avatarUrl: person.avatarUrl || session.avatarUrl }
 }
 
 function canWrite(role) {
@@ -118,22 +137,45 @@ function requireWrite(actor) {
   if (!canWrite(actor.role)) throw problem(403, '当前权限为可读，无法提交修改')
 }
 
-function requireManagement(actor) {
-  const allowed = editableRoles(actor.role)
-  if (!allowed.length) throw problem(403, '只有维护和管理员可以访问后台')
-  return allowed
-}
-
 function profileData(actor) {
   return {
     profile: {
       name: actor.name, roleLabel: roleLabels[actor.role], avatarUrl: actor.avatarUrl || '',
-      canWrite: canWrite(actor.role), canManage: editableRoles(actor.role).length > 0
+      canWrite: canWrite(actor.role), canManage: editableRoles(actor.role).length > 0,
+      canSyncFeishu: actor.role === 'admin'
     },
     demoAccounts: demo ? store.members().map(person => ({
       openId: person.openId, label: `${person.name} · ${roleLabels[person.role]}`,
       current: person.openId === actor.openId
     })) : []
+  }
+}
+
+async function syncMembers(req, actor) {
+  if (actor.role !== 'admin') throw problem(403, '只有管理员可以更新飞书信息')
+  if (demo) return { demo: true }
+  if (syncingMembers) throw problem(409, '飞书成员正在同步，请稍后再试')
+  syncingMembers = true
+  try {
+    const openIds = store.feishuSyncIds()
+    const profiles = await feishu.memberProfiles(openIds).catch(error => {
+      const message = `飞书成员同步失败。${error.message}`
+      if (error.code !== 99991672) throw problem(502, message)
+      const scopes = error.requiredScopes.join('、') || 'contact:contact.base:readonly'
+      throw problem(502, `${message}。请在飞书开发者后台为应用开通应用身份权限 ${scopes}，发布新版本后重试。`)
+    })
+    for (let offset = 0; offset < profiles.length; offset += 6) {
+      await Promise.all(profiles.slice(offset, offset + 6).map(async profile => {
+        if (profile.avatarUrl && !store.hasSavedAvatar(profile.openId, profile.avatarUrl)) {
+          profile.avatar = await feishu.downloadAvatar(profile.avatarUrl)
+        }
+      }))
+    }
+    if (getActor(req).role !== 'admin') throw problem(403, '只有管理员可以更新飞书信息')
+    store.syncFeishuMembers(openIds, profiles)
+    return { updated: profiles.length, skipped: openIds.length - profiles.length }
+  } finally {
+    syncingMembers = false
   }
 }
 
@@ -162,17 +204,25 @@ const server = createServer(async (req, res) => {
     if (!demo && route === 'GET ' + callbackPath) {
       return await auth.finish(req, res, url.searchParams)
     }
-    if (!demo && route === 'POST /auth/logout') return auth.logout(req, res)
-    if (!demo && route === 'GET /') {
-      const session = auth.signedIn(req)
-      if (!session) return loginPage(res)
-      if (!store.member(session.openId)) {
-        return loginPage(res, 403, '你已完成飞书登录。请把 Open ID 发给管理员加入机械组值日名单。', session.openId)
-      }
+    if (route === 'POST /auth/logout') {
+      if (!demo) return auth.logout(req, res)
+      setDemoAccount(res, demoSignedOut)
+      return redirect(res, '/')
     }
-    if (route === 'GET /admin') {
-      if (!demo && !auth.signedIn(req)) return redirect(res, '/')
-      requireManagement(getActor(req))
+    if (demo && route === 'POST /auth/demo') {
+      setDemoAccount(res, roster[0].openId)
+      return redirect(res, '/')
+    }
+    if (demo && (route === 'GET /' || route === 'GET /user') && !demoMember(req)) {
+      return url.pathname === '/' ? demoLoginPage(res) : redirect(res, '/')
+    }
+    if (!demo && (route === 'GET /' || route === 'GET /user')) {
+      const session = auth.signedIn(req)
+      if (!session) return url.pathname === '/' ? loginPage(res) : redirect(res, '/')
+      if (!store.member(session.openId)) {
+        if (url.pathname === '/user') return redirect(res, '/')
+        return loginPage(res, 403, '你已完成飞书登录。请把 Open ID 发给管理员加入成员名单。', session.openId)
+      }
     }
     if (req.method === 'GET' && webFiles.has(url.pathname)) {
       const [type, filename] = webFiles.get(url.pathname)
@@ -194,33 +244,48 @@ const server = createServer(async (req, res) => {
     }
     if (route === 'GET /api/duty-avatar') {
       const openId = store.dutyOpenId(today)
+      const member = store.member(openId)
       let avatarUrl = ''
-      if (!demo && store.member(openId)) {
+      if (!demo && member) {
         const sessionAvatar = openId === actor.openId ? actor.avatarUrl : ''
-        avatarUrl = sessionAvatar || await feishu.memberAvatar(openId)
+        avatarUrl = member.avatarUrl || sessionAvatar || await feishu.memberAvatar(openId)
       }
       return json(res, 200, { day: today, avatarUrl })
     }
-    if (route === 'GET /api/admin/members') {
-      const allowed = requireManagement(actor)
+    if (route === 'GET /api/member-avatar') {
+      const openId = url.searchParams.get('openId')
+      if (!openId || (openId !== actor.openId && !editableRoles(actor.role).length && openId !== store.dutyOpenId(today))) {
+        throw problem(404, '头像不存在')
+      }
+      const avatar = store.memberAvatar(openId)
+      if (!avatar) throw problem(404, '头像不存在')
+      return res.writeHead(200, { 'Content-Type': avatar.type }).end(avatar.data)
+    }
+    if (route === 'GET /api/user') {
+      const allowed = editableRoles(actor.role)
       return json(res, 200, {
-        ...profileData(actor), demo,
+        ...profileData(actor),
+        openId: actor.openId,
         allowedRoles: allowed.map(value => ({ value, label: roleLabels[value] })),
-        members: store.members().map(person => ({
+        members: allowed.length ? store.members().map(person => ({
           ...person, roleLabel: roleLabels[person.role], editable: allowed.includes(person.role)
-        }))
+        })) : []
       })
     }
-    if (route === 'POST /api/admin/role') {
-      requireManagement(actor)
+    if (route === 'POST /api/user/role') {
+      if (!editableRoles(actor.role).length) throw problem(403, '只有维护和管理员可以修改成员权限')
       const data = await body(req)
-      store.updateRole(actor.openId, data)
+      const current = getActor(req)
+      store.updateRole(current.openId, data)
       return json(res, 200, { ok: true })
+    }
+    if (route === 'POST /api/user/sync-feishu') {
+      return json(res, 200, await syncMembers(req, actor))
     }
     if (demo && route === 'POST /api/demo/account') {
       const { openId } = await body(req)
       if (!store.member(openId)) throw problem(400, '找不到演示成员')
-      res.setHeader('Set-Cookie', `${demoCookie}=${openId}; Path=/; HttpOnly; SameSite=Strict`)
+      setDemoAccount(res, openId)
       return json(res, 200, { ok: true })
     }
     if (route === 'GET /api/history') {

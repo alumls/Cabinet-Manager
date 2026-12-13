@@ -1,27 +1,24 @@
 <view class="site-header">
   <view class="top">
-    <view class="branding">
-      <view class="brand-mark" aria-hidden="true"><view></view><view></view><view></view><view></view></view>
-      <view class="brand-copy"><text class="brand-name">螺丝柜</text><text class="brand-team">机械组</text></view>
+    <view class="site-identity">
+      <a class="branding" href="/" aria-label="返回螺丝柜首页">
+        <view class="brand-mark" aria-hidden="true"><view></view><view></view><view></view><view></view></view>
+        <text class="brand-name">螺丝柜</text>
+      </a>
+      <h1 tt:if="{{userPage}}" class="settings-title">设置</h1>
     </view>
-    <view class="account-bar">
-      <a tt:if="{{adminPage}}" class="secondary account-link" href="/">返回柜面</a>
-      <block tt:if="{{!adminPage}}">
-        <a tt:if="{{profile.canManage}}" class="secondary account-link" href="/admin">后台管理</a>
-      </block>
-      <view tt:if="{{profile}}" class="account-profile" aria-label="{{profile.name}} · {{profile.roleLabel}}">
-        <view class="account-avatar">
-          <image tt:if="{{profile.avatarUrl}}" src="{{profile.avatarUrl}}" alt="" binderror="hideAvatar"></image>
-          <text tt:if="{{!profile.avatarUrl}}" aria-hidden="true">{{profile.initial}}</text>
-        </view>
-        <view class="account-details">
-          <text class="account-name">{{profile.name}}</text>
-          <text class="account-role">{{profile.roleLabel}}</text>
-        </view>
+    <a tt:if="{{profile}}" class="account-profile" href="/user" aria-current="{{userPage}}" aria-label="设置 · {{profile.name}} · {{profile.roleLabel}}">
+      <view class="account-avatar">
+        <image tt:if="{{profile.avatarUrl}}" src="{{profile.avatarUrl}}" alt="" binderror="hideAvatar"></image>
+        <text tt:if="{{!profile.avatarUrl}}" aria-hidden="true">{{profile.initial}}</text>
       </view>
-    </view>
+      <view class="account-details">
+        <text class="account-name">{{profile.name}}</text>
+        <text class="account-role">{{profile.roleLabel}}</text>
+      </view>
+    </a>
   </view>
-  <nav tt:if="{{!adminPage}}" class="tabs" aria-label="螺丝柜导航">
+  <nav tt:if="{{!userPage}}" class="tabs" aria-label="螺丝柜导航">
     <button tt:for="{{tabs}}" tt:key="id" class="{{item.css}}" aria-pressed="{{item.active}}" data-tab="{{item.id}}" bindtap="setTab">{{item.label}}</button>
   </nav>
 </view>
@@ -34,25 +31,59 @@
   </view>
 
   <block tt:if="{{ready}}">
-    <section tt:if="{{adminPage}}" class="workspace card management" aria-labelledby="management-title">
-      <view class="section-heading">
-        <view><h1 id="management-title" class="section-title">成员权限</h1><text class="section-caption supporting-copy">管理值日名单中成员对螺丝柜的访问权限。</text></view>
-      </view>
-      <text tt:if="{{adminMessage}}" class="error-text" role="alert">{{adminMessage}}</text>
-      <text tt:if="{{adminSaving}}" class="muted-copy" role="status">正在保存权限…</text>
-      <view tt:for="{{members}}" tt:for-item="member" class="member-row">
-        <text class="part-title">{{member.name}}</text>
-        <text tt:if="{{!member.editable}}" class="badge">{{member.roleLabel}}</text>
-        <view tt:if="{{member.editable}}" class="member-controls">
-          <select class="role-select" data-open-id="{{member.openId}}" bindchange="selectMemberRole" aria-label="{{member.name}}的权限" disabled="{{adminSaving}}">
-            <option tt:for="{{member.options}}" value="{{item.value}}" selected="{{item.selected}}">{{item.label}}</option>
-          </select>
-          <button class="secondary member-save" data-open-id="{{member.openId}}" bindtap="saveMemberRole" disabled="{{member.unchanged}}" aria-label="保存{{member.name}}的权限">保存</button>
+    <view tt:if="{{userPage}}" class="workspace settings-workspace">
+      <view class="settings-profile">
+        <view class="account-avatar">
+          <image tt:if="{{profile.avatarUrl}}" src="{{profile.avatarUrl}}" alt="" binderror="hideAvatar"></image>
+          <text tt:if="{{!profile.avatarUrl}}" aria-hidden="true">{{profile.initial}}</text>
         </view>
+        <text class="settings-name">{{profile.name}}</text>
       </view>
-    </section>
 
-    <view tt:if="{{!adminPage}}" class="workspace">
+      <view class="settings-layout">
+        <nav class="settings-nav" aria-label="设置选项">
+          <button tt:for="{{settingsOptions}}" tt:key="id" class="settings-option" aria-current="{{item.active}}" aria-label="{{item.label}}" data-section="{{item.id}}" bindtap="selectSettingsSection">{{item.label}}</button>
+        </nav>
+
+        <section tt:if="{{showAccountSettings}}" class="card settings-panel" aria-labelledby="settings-account-title">
+          <h2 id="settings-account-title" class="section-title settings-panel-title">账号</h2>
+          <dl class="settings-fields">
+            <view class="settings-field"><dt>用户 ID</dt><dd><code class="open-id">{{userOpenId}}</code></dd></view>
+            <view class="settings-field"><dt>当前权限</dt><dd><text class="account-role">{{profile.roleLabel}}</text></dd></view>
+          </dl>
+          <form class="settings-actions" method="post" action="/auth/logout">
+            <button class="secondary" type="submit">退出登录</button>
+          </form>
+        </section>
+
+        <section tt:if="{{showMemberSettings}}" class="card settings-panel" aria-labelledby="management-title">
+          <view class="settings-panel-title member-heading">
+            <h2 id="management-title" class="section-title">成员权限</h2>
+            <button tt:if="{{profile.canSyncFeishu}}" class="secondary" bindtap="syncFeishuMembers" disabled="{{roleBusy}}">更新飞书信息</button>
+          </view>
+          <text tt:if="{{roleMessage}}" class="error-text" role="alert">{{roleMessage}}</text>
+          <text tt:if="{{roleStatus}}" class="muted-copy" role="status">{{roleStatus}}</text>
+          <view tt:for="{{members}}" tt:for-item="member" class="member-row">
+            <view class="member-profile">
+              <view class="account-avatar">
+                <image tt:if="{{member.avatarUrl}}" src="{{member.avatarUrl}}" data-open-id="{{member.openId}}" alt="" binderror="hideMemberAvatar"></image>
+                <text tt:if="{{!member.avatarUrl}}" aria-hidden="true">{{member.initial}}</text>
+              </view>
+              <view><text class="part-title">{{member.name}}</text><code class="muted-copy open-id">{{member.openId}}</code></view>
+            </view>
+            <text tt:if="{{!member.editable}}" class="badge">{{member.roleLabel}}</text>
+            <view tt:if="{{member.editable}}" class="member-controls">
+              <select class="role-select" data-open-id="{{member.openId}}" bindchange="selectMemberRole" aria-label="{{member.name}}的权限" disabled="{{roleBusy}}">
+                <option tt:for="{{member.options}}" value="{{item.value}}" selected="{{item.selected}}">{{item.label}}</option>
+              </select>
+              <button class="secondary" data-open-id="{{member.openId}}" bindtap="saveMemberRole" disabled="{{member.unchanged}}" aria-label="保存{{member.name}}的权限">保存</button>
+            </view>
+          </view>
+        </section>
+      </view>
+    </view>
+
+    <view tt:if="{{!userPage}}" class="workspace">
       <block tt:if="{{showCabinet}}">
         <section class="hero" aria-labelledby="cabinet-title">
           <view class="hero-content">
@@ -191,12 +222,14 @@
     </view>
   </block>
 
-  <view tt:if="{{canSwitchDemo}}" class="workspace demo-account">
-    <label for="demo-account">本地演示身份</label>
-    <select id="demo-account" class="role-select" bindchange="switchDemoAccount">
-      <option tt:for="{{demoAccounts}}" value="{{item.openId}}" selected="{{item.current}}">{{item.label}}</option>
-    </select>
-  </view>
+  <block tt:if="{{!userPage}}">
+    <view tt:if="{{canSwitchDemo}}" class="workspace demo-account">
+      <label for="demo-account">本地演示身份</label>
+      <select id="demo-account" class="role-select" bindchange="switchDemoAccount">
+        <option tt:for="{{demoAccounts}}" value="{{item.openId}}" selected="{{item.current}}">{{item.label}}</option>
+      </select>
+    </view>
+  </block>
 </view>
 
 <view tt:if="{{showDrawer}}" class="overlay" bindtap="closeDrawer">

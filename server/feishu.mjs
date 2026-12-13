@@ -1,6 +1,8 @@
 const api = 'https://open.feishu.cn/open-apis'
 const accounts = 'https://accounts.feishu.cn'
 const avatarDomains = ['feishu.cn', 'feishucdn.com', 'larksuite.com', 'larksuitecdn.com', 'byteimg.com', 'pstatp.com']
+const avatarTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
+const maxAvatarBytes = 256 * 1024
 export const avatarSources = avatarDomains.flatMap(host => [`https://${host}`, `https://*.${host}`]).join(' ')
 
 function avatarUrl(value) {
@@ -10,12 +12,17 @@ function avatarUrl(value) {
   return avatarDomains.some(host => url.hostname === host || url.hostname.endsWith('.' + host)) ? url.href : ''
 }
 
+function contactAvatar(user) {
+  return avatarUrl(user.avatar?.avatar_72) || avatarUrl(user.avatar?.avatar_240)
+}
+
 export class FeishuRequestError extends Error {
-  constructor(stage, code, httpStatus) {
+  constructor(stage, code, httpStatus, requiredScopes = []) {
     const detail = code ? `错误码 ${code}` : `HTTP ${httpStatus}`
     super(`${stage}（${detail}）`)
     this.stage = stage
     this.code = code
+    this.requiredScopes = requiredScopes
   }
 }
 
@@ -39,7 +46,13 @@ export function feishuClient(appId, appSecret, http = fetch) {
     const result = await response.json().catch(() => null)
     if (!response.ok || !result || result.error || result.code !== 0) {
       const code = Number.isSafeInteger(result?.code) && result.code !== 0 ? result.code : null
-      throw new FeishuRequestError(stage, code, response.status)
+      const violations = result?.error?.permission_violations
+      const requiredScopes = code === 99991672 && Array.isArray(violations)
+        ? [...new Set(violations.map(item => item?.subject).filter(scope =>
+          typeof scope === 'string' && /^[\w.-]+(?::[\w.-]+)+$/.test(scope)))].slice(0, 8)
+        : []
+      if (code === 99991672 && token && cachedTenant?.value === token) cachedTenant = undefined
+      throw new FeishuRequestError(stage, code, response.status, requiredScopes)
     }
     return result
   }
@@ -61,7 +74,7 @@ export function feishuClient(appId, appSecret, http = fetch) {
     })
     const user = data?.user
     if (user?.open_id !== openId) return ''
-    return avatarUrl(user.avatar?.avatar_72) || avatarUrl(user.avatar?.avatar_240)
+    return contactAvatar(user)
   }
 
   return {
@@ -104,6 +117,48 @@ export function feishuClient(appId, appSecret, http = fetch) {
       })
       cachedAvatar = entry
       return entry.result
+    },
+    async memberProfiles(openIds) {
+      if (!openIds.length) return []
+      const token = await tenantToken()
+      const profiles = []
+      for (let offset = 0; offset < openIds.length; offset += 50) {
+        const batch = new Set(openIds.slice(offset, offset + 50))
+        const query = new URLSearchParams({ user_id_type: 'open_id' })
+        for (const openId of batch) query.append('user_ids', openId)
+        const { data } = await request('/contact/v3/users/batch?' + query, { token, stage: '批量读取飞书成员信息' })
+        if (!Array.isArray(data?.items)) throw new Error('飞书未返回成员列表')
+        for (const user of data.items) {
+          if (!batch.delete(user?.open_id)) continue
+          const status = user.status
+          if (status?.is_frozen || status?.is_resigned || status?.is_exited || status?.is_unjoin) continue
+          if (typeof user.name !== 'string' || !user.name.trim()) throw new Error('飞书未返回成员姓名，请检查获取用户基本信息权限')
+          profiles.push({ openId: user.open_id, name: user.name.trim(), avatarUrl: contactAvatar(user) })
+        }
+      }
+      return profiles
+    },
+    async downloadAvatar(value) {
+      const url = avatarUrl(value)
+      if (!url) return null
+      try {
+        const response = await http(url, { signal: AbortSignal.timeout(4000), redirect: 'error' })
+        const type = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+        if (!response.ok || !response.body || !avatarTypes.has(type) || Number(response.headers.get('content-length')) > maxAvatarBytes) {
+          await response.body?.cancel()
+          return null
+        }
+        const chunks = []
+        let size = 0
+        for await (const chunk of response.body) {
+          size += chunk.byteLength
+          if (size > maxAvatarBytes) return null
+          chunks.push(chunk)
+        }
+        return size ? { type, data: Buffer.concat(chunks, size) } : null
+      } catch {
+        return null
+      }
     },
     async send(job) {
       const { data } = await request('/im/v1/messages?receive_id_type=' + job.kind, {

@@ -105,9 +105,11 @@ body:has(.overlay) { overflow: hidden; }
 
 .shell { padding: 24px var(--gutter) 48px; }
 .workspace, .notice { max-width: var(--container); margin-inline: auto; }
-.branding, .brand-copy, .account-bar, .account-profile, .account-details { display: flex; align-items: center; gap: 8px; }
-.branding, .brand-copy { gap: 12px; }
-.branding, .brand-copy, .account-link { white-space: nowrap; }
+.branding, .account-profile, .account-details { display: flex; align-items: center; gap: 8px; }
+.site-identity { display: flex; align-items: center; gap: 12px; }
+.branding, .account-profile { color: inherit; text-decoration: none; }
+.branding { gap: 12px; min-height: 40px; margin-inline-start: -6px; padding: 4px 6px; border-radius: var(--radius-control); white-space: nowrap; }
+.settings-title { margin: 0; padding-inline-start: 12px; border-inline-start: 1px solid var(--hairline); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .brand-mark {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -121,8 +123,9 @@ body:has(.overlay) { overflow: hidden; }
 }
 .brand-mark > div { background: var(--surface); border-radius: 1px; }
 .brand-name { font-size: 16px; font-weight: 500; }
-.brand-team { padding-left: 12px; border-left: 1px solid var(--hairline); color: var(--muted); font-size: 12px; line-height: 16px; }
-.account-bar, .account-profile, .account-details { min-width: 0; }
+.account-profile, .account-details { min-width: 0; }
+.account-profile { min-height: 40px; margin-inline-end: -5px; padding: 5px; border-radius: var(--radius-control); }
+.account-profile[aria-current="true"] { background: var(--soft); }
 .account-avatar {
   display: grid;
   place-items: center;
@@ -208,7 +211,6 @@ body:has(.overlay) { overflow: hidden; }
 }
 .primary { border-color: var(--ink); background: var(--ink); color: var(--surface); font-weight: 500; }
 .secondary { background: var(--surface); color: var(--ink); }
-.account-link { flex: none; min-height: 36px; padding-inline: 8px; font-size: 12px; line-height: 16px; text-decoration: none; }
 .full { display: flex; width: 100%; }
 .compact { align-self: flex-start; }
 .bare { min-height: 26px; padding: 0 4px; border-radius: var(--radius-control); font-size: 12px; line-height: 16px; white-space: nowrap; }
@@ -460,10 +462,26 @@ body:has(.overlay) { overflow: hidden; }
 .photo-placeholder { display: grid; place-items: center; aspect-ratio: 3 / 2; border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--canvas); color: var(--muted); }
 .error-text { display: block; margin: 8px 0; color: var(--danger); }
 
-.management { max-width: 740px; }
-.management h1 { font-size: 32px; line-height: 40px; letter-spacing: -1.28px; }
-.member-row, .member-controls, .demo-account { display: flex; align-items: center; gap: 8px; }
-.member-row { justify-content: space-between; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--hairline); }
+.settings-workspace { max-width: 1040px; }
+.settings-profile { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--hairline); }
+.settings-profile .account-avatar { width: 64px; height: 64px; font-size: 24px; }
+.settings-name { min-width: 0; font-size: 24px; font-weight: 500; line-height: 32px; overflow-wrap: anywhere; }
+.settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; gap: 32px; }
+.settings-nav { display: flex; flex-direction: column; gap: 4px; }
+.settings-option { min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius-control); white-space: nowrap; }
+.settings-option[aria-current="true"] { border-color: var(--hairline); background: var(--surface); font-weight: 500; }
+.settings-panel-title { margin-bottom: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--hairline); }
+.settings-fields, .settings-field dd { margin: 0; }
+.settings-field { display: grid; grid-template-columns: minmax(0, 124px) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 56px; padding-block: 10px; overflow-wrap: anywhere; }
+.settings-field > * { min-width: 0; justify-self: start; }
+.settings-field + .settings-field, .settings-actions { border-top: 1px solid var(--hairline); }
+.settings-actions { padding-top: 16px; }
+.member-heading, .member-row, .member-profile, .member-controls, .demo-account { display: flex; align-items: center; gap: 8px; }
+.member-heading, .member-row { justify-content: space-between; }
+.member-row { min-height: 56px; padding: 8px 0; }
+.member-row + .member-row { border-top: 1px solid var(--hairline); }
+.member-profile, .member-profile > div { min-width: 0; }
+.member-profile .open-id { color: var(--muted); }
 .member-controls { flex: none; }
 .role-select { max-width: 100%; min-height: 40px; padding: 4px 8px; }
 .demo-account { justify-content: flex-end; flex-wrap: wrap; margin-top: 24px; color: var(--body); font-size: 12px; }
@@ -487,6 +505,7 @@ body:has(.overlay) { overflow: hidden; }
 
 @media (hover: hover) {
   .primary:hover:not(:disabled) { background: #333; }
+  :is(.branding, .account-profile, .settings-option:not([aria-current="true"])):hover { background: var(--soft); }
   :is(.secondary, .bare, .chip:not(.active), .metric, .choice:not(.picked), .close, .part-row):hover:not(:disabled) { background: var(--soft); }
   .drawer:hover {
     border-color: color-mix(in srgb, var(--drawer-border, var(--hairline)) 72%, var(--status-dot, #a1a1a1));
@@ -506,6 +525,12 @@ body:has(.overlay) { overflow: hidden; }
   .top { min-height: 58px; gap: 8px; }
   .site-header:has(.tabs) { background-position: 0 57px; }
   .account-name { display: none; }
+  .settings-profile { margin-bottom: 16px; padding-bottom: 16px; }
+  .settings-profile .account-avatar { width: 52px; height: 52px; font-size: 20px; }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .settings-nav { flex-flow: row wrap; gap: 6px; }
+  .settings-panel { padding: 16px; }
+  .settings-field { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); }
   .hero { align-items: flex-start; min-height: 212px; margin-bottom: 16px; padding: 20px 19px; }
   .hero::before {
     left: 50%;
@@ -557,7 +582,6 @@ body:has(.overlay) { overflow: hidden; }
 }
 
 @media (max-width: 360px) {
-  .brand-team { display: none; }
   .metric { padding-inline: 4px; }
   .metric-label { gap: 3px; }
   .metric-number { font-size: 18px; }

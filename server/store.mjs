@@ -44,6 +44,13 @@ export function openStore(filename, roster) {
     CREATE TABLE IF NOT EXISTS member_roles (
       open_id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('read', 'write', 'maintenance'))
     );
+    CREATE TABLE IF NOT EXISTS feishu_logins (
+      open_id TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS feishu_members (
+      open_id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar_url TEXT NOT NULL,
+      avatar_type TEXT, avatar_data BLOB, active INTEGER NOT NULL DEFAULT 1
+    );
     CREATE TABLE IF NOT EXISTS duties (
       day TEXT PRIMARY KEY, open_id TEXT NOT NULL, name TEXT NOT NULL,
       completed TEXT, note TEXT NOT NULL DEFAULT ''
@@ -73,6 +80,22 @@ export function openStore(filename, roster) {
   })
 
   const rosterById = new Map(roster.map(person => [person.openId, person]))
+  const rememberLogin = db.prepare('INSERT OR IGNORE INTO feishu_logins (open_id) VALUES (?)')
+  const syncedMember = db.prepare('SELECT name, avatar_url, avatar_type FROM feishu_members WHERE open_id = ? AND active = 1')
+  const syncedAvatar = db.prepare('SELECT avatar_type AS type, avatar_data AS data FROM feishu_members WHERE open_id = ? AND active = 1 AND avatar_data IS NOT NULL')
+  const activeMembers = db.prepare('SELECT open_id FROM feishu_members WHERE active = 1 ORDER BY name, open_id')
+  const knownFeishuIds = db.prepare('SELECT open_id FROM feishu_logins UNION SELECT open_id FROM feishu_members')
+  const deactivateMember = db.prepare('UPDATE feishu_members SET active = 0 WHERE open_id = ? AND active = 1')
+  const saveFeishuMember = db.prepare(`
+    INSERT INTO feishu_members (open_id, name, avatar_url, avatar_type, avatar_data)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (open_id) DO UPDATE SET name = excluded.name, active = 1,
+      avatar_type = CASE WHEN feishu_members.avatar_url = excluded.avatar_url AND excluded.avatar_data IS NULL
+        THEN feishu_members.avatar_type ELSE excluded.avatar_type END,
+      avatar_data = CASE WHEN feishu_members.avatar_url = excluded.avatar_url AND excluded.avatar_data IS NULL
+        THEN feishu_members.avatar_data ELSE excluded.avatar_data END,
+      avatar_url = excluded.avatar_url
+  `)
   const getRole = db.prepare('SELECT role FROM member_roles WHERE open_id = ?')
   const setRole = db.prepare(`
     INSERT INTO member_roles (open_id, role) VALUES (?, ?)
@@ -80,14 +103,50 @@ export function openStore(filename, roster) {
   `)
 
   function member(openId) {
+    if (!openId) return null
     const person = rosterById.get(openId)
-    if (!person) return null
-    const role = person.role === 'admin' ? 'admin' : getRole.get(openId)?.role ?? person.role ?? 'write'
-    return { ...person, role }
+    const synced = syncedMember.get(openId)
+    if (!person && !synced) return null
+    const initialRole = person ? person.role ?? 'write' : 'read'
+    const role = initialRole === 'admin' ? 'admin' : getRole.get(openId)?.role ?? initialRole
+    const avatarUrl = synced?.avatar_type ? '/api/member-avatar?openId=' + encodeURIComponent(openId) : synced?.avatar_url || ''
+    return { openId, name: synced?.name ?? person.name, role, avatarUrl }
   }
 
   function members() {
-    return roster.map(person => member(person.openId))
+    const ids = new Set([...rosterById.keys(), ...activeMembers.all().map(row => row.open_id)])
+    return Array.from(ids, member)
+  }
+
+  function recordFeishuLogin(openId) {
+    rememberLogin.run(openId)
+  }
+
+  function feishuSyncIds() {
+    return [...new Set([...rosterById.keys(), ...knownFeishuIds.all().map(row => row.open_id)])]
+  }
+
+  function hasSavedAvatar(openId, avatarUrl) {
+    const saved = syncedMember.get(openId)
+    return Boolean(saved?.avatar_type && saved.avatar_url === avatarUrl)
+  }
+
+  function memberAvatar(openId) {
+    return syncedAvatar.get(openId)
+  }
+
+  function syncFeishuMembers(openIds, profiles) {
+    const byId = new Map(profiles.map(profile => [profile.openId, profile]))
+    transaction(() => {
+      for (const id of openIds) {
+        const profile = byId.get(id)
+        if (!profile) {
+          deactivateMember.run(id)
+          continue
+        }
+        saveFeishuMember.run(id, profile.name, profile.avatarUrl, profile.avatar?.type ?? null, profile.avatar?.data ?? null)
+      }
+    })
   }
 
   function updateRole(actorId, { openId, role, expectedRole }) {
@@ -261,7 +320,10 @@ export function openStore(filename, roster) {
       .run(now + delay, job.job)
   }
 
-  return { db, member, members, updateRole, drawers, update, events, schedule, dutyOpenId, complete, queueNotifications, readyJobs, sent, retry }
+  return {
+    db, member, members, updateRole, recordFeishuLogin, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
+    drawers, update, events, schedule, dutyOpenId, complete, queueNotifications, readyJobs, sent, retry
+  }
 }
 
 export function readText(value, limit, label) {

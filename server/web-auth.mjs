@@ -29,7 +29,7 @@ function expire(cache) {
   }
 }
 
-export function webAuth({ origin, identify, authorize }) {
+export function webAuth({ origin, identify, authorize, onSignIn }) {
   const pending = new Map()
   const sessions = new Map()
   const redirectUri = origin + callbackPath
@@ -70,6 +70,7 @@ export function webAuth({ origin, identify, authorize }) {
       if (typeof profile.openId !== 'string' || !/^ou_[a-zA-Z0-9_-]+$/.test(profile.openId)) {
         throw new Error('飞书未返回有效 Open ID')
       }
+      onSignIn?.(profile)
     } catch (error) {
       console.error('飞书登录失败', error.message)
       const detail = error instanceof FeishuRequestError ? error.message + '。' : ''
@@ -87,8 +88,9 @@ export function webAuth({ origin, identify, authorize }) {
   }
 
   function logout(req, res) {
+    pending.delete(fromCookie(req, oauthCookie))
     sessions.delete(fromCookie(req, sessionCookie))
-    res.setHeader('Set-Cookie', cookie(sessionCookie, '', 0))
+    res.setHeader('Set-Cookie', [cookie(oauthCookie, '', 0), cookie(sessionCookie, '', 0)])
     return redirect(res, '/')
   }
 
@@ -105,6 +107,15 @@ export function loginPage(res, status = 200, message = '请使用机械组成员
   const action = openId
     ? '<form method="post" action="/auth/logout"><button class="secondary">退出并切换账号</button></form>'
     : '<a class="primary login-button" href="/auth/feishu">使用飞书登录</a>'
+  return renderLoginPage(res, status, message, action, details)
+}
+
+export function demoLoginPage(res) {
+  const action = '<form method="post" action="/auth/demo"><button class="primary login-button" type="submit">进入本地演示</button></form>'
+  return renderLoginPage(res, 200, '请使用示例账号进入本地演示。', action)
+}
+
+function renderLoginPage(res, status, message, action, details = '') {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html>
 <html lang="zh-CN">
 <head>

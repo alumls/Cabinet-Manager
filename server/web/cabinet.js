@@ -9,6 +9,10 @@ const tabs = [
   { id: 'duty', label: '值日排班' },
   { id: 'history', label: '变更日志' }
 ]
+const settingsSections = [
+  { id: 'account', label: '账号' },
+  { id: 'members', label: '成员权限', requiresManagement: true }
+]
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 function shortDate(day) {
@@ -53,7 +57,8 @@ mountCabinet({
   data: {
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
     loading: true, ready: false, error: '', query: '', filter: '全部',
-    adminPage: false, canWrite: false, profile: null, members: [], adminSaving: false, adminMessage: '',
+    userPage: false, canWrite: false, profile: null, members: [], roleBusy: false, roleStatus: '', roleMessage: '',
+    settingsSection: 'account',
     rows: [], previewRows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
@@ -64,9 +69,10 @@ mountCabinet({
   },
 
   onLoad() {
-    const adminPage = window.location.pathname === '/admin'
-    this.setData({ adminPage })
-    if (!adminPage) this.openTab('cabinet')
+    const userPage = window.location.pathname === '/user'
+    this.setData({ userPage })
+    if (userPage) document.title = '设置 · 螺丝柜管理'
+    else this.openTab('cabinet')
     this.refresh()
   },
 
@@ -90,7 +96,7 @@ mountCabinet({
 
   async refresh() {
     if (this.refreshing) return this.refreshing
-    this.refreshing = this.data.adminPage ? this.loadManagement() : this.loadOverview()
+    this.refreshing = this.data.userPage ? this.loadUser() : this.loadOverview()
     try { await this.refreshing } finally { this.refreshing = null }
   },
 
@@ -110,22 +116,29 @@ mountCabinet({
   async switchDemoAccount(event) {
     try {
       await this.api('/api/demo/account', { openId: event.detail.value })
-      window.location.assign('/')
+      window.location.assign(this.data.userPage ? '/user' : '/')
     } catch (error) {
       this.setData({ error: error.message })
     }
   },
 
-  async loadManagement() {
+  async loadUser(keepDrafts = false) {
     this.setData({ loading: true, ready: false, error: '' })
     try {
-      const result = await this.api('/api/admin/members')
+      const result = await this.api('/api/user')
       this.setProfile(result)
+      this.openSettingsSection(this.data.settingsSection)
       this.allowedRoles = result.allowedRoles
-      this.setData({ ready: true, members: result.members.map(member => ({
-        ...member, draft: member.role, unchanged: true,
-        options: roleOptions(this.allowedRoles, member.role)
-      })) })
+      const previous = new Map(keepDrafts ? this.data.members.map(member => [member.openId, member]) : [])
+      const members = result.members.map(member => {
+        const existing = previous.get(member.openId)
+        const draft = member.editable && existing?.role === member.role ? existing.draft : member.role
+        return {
+          ...member, draft, initial: Array.from(member.name)[0], unchanged: draft === member.role,
+          options: roleOptions(this.allowedRoles, draft)
+        }
+      })
+      this.setData({ ready: true, userOpenId: result.openId || '—', members })
     } catch (error) {
       this.setData({ error: error.message })
     } finally {
@@ -133,10 +146,53 @@ mountCabinet({
     }
   },
 
+  async syncFeishuMembers() {
+    if (!this.data.profile?.canSyncFeishu || this.data.roleBusy) return
+    this.setData({ roleBusy: true, roleStatus: '正在更新飞书信息…', roleMessage: '' })
+    try {
+      const result = await this.api('/api/user/sync-feishu', {})
+      if (result.demo) {
+        showToast('本地演示使用示例成员')
+        return
+      }
+      await this.loadUser(true)
+      const skipped = result.skipped ? `，${result.skipped} 位未返回资料` : ''
+      showToast(`已同步 ${result.updated} 位成员${skipped}`)
+    } catch (error) {
+      this.setData({ roleMessage: error.message })
+    } finally {
+      this.setData({ roleBusy: false, roleStatus: '' })
+    }
+  },
+
+  hideMemberAvatar(event) {
+    const { openId } = event.currentTarget.dataset
+    const source = event.currentTarget.getAttribute('src')
+    const member = this.data.members.find(item => item.openId === openId)
+    if (member?.avatarUrl === source) {
+      this.setData({ members: this.data.members.map(item => item === member ? { ...item, avatarUrl: '' } : item) })
+    }
+  },
+
+  selectSettingsSection(event) {
+    this.openSettingsSection(event.currentTarget.dataset.section)
+  },
+
+  openSettingsSection(section) {
+    const sections = settingsSections.filter(item => !item.requiresManagement || this.data.profile?.canManage)
+    const active = sections.some(item => item.id === section) ? section : 'account'
+    this.setData({
+      settingsSection: active,
+      settingsOptions: sections.map(item => ({ ...item, active: item.id === active })),
+      showAccountSettings: active === 'account',
+      showMemberSettings: active === 'members'
+    })
+  },
+
   selectMemberRole(event) {
     const { openId } = event.currentTarget.dataset
     const { value } = event.detail
-    this.setData({ adminMessage: '', members: this.data.members.map(member =>
+    this.setData({ roleMessage: '', members: this.data.members.map(member =>
       member.openId === openId ? {
         ...member, draft: value, unchanged: member.role === value, options: roleOptions(this.allowedRoles, value)
       } : member
@@ -144,22 +200,22 @@ mountCabinet({
   },
 
   async saveMemberRole(event) {
-    if (this.data.adminSaving) return
+    if (this.data.roleBusy) return
     const { openId } = event.currentTarget.dataset
     const selected = this.data.members.find(member => member.openId === openId)
     if (!selected?.editable || selected.unchanged) return
-    this.setData({ adminSaving: true, adminMessage: '' })
+    this.setData({ roleBusy: true, roleStatus: '正在保存权限…', roleMessage: '' })
     try {
-      await this.api('/api/admin/role', { openId, role: selected.draft, expectedRole: selected.role })
+      await this.api('/api/user/role', { openId, role: selected.draft, expectedRole: selected.role })
       this.setData({ members: this.data.members.map(member =>
         member.openId === openId ? { ...member, role: selected.draft, unchanged: member.draft === selected.draft } : member
       ) })
       showToast('权限已保存')
     } catch (error) {
-      if (error.status === 403 || error.status === 409) await this.loadManagement()
-      this.setData({ adminMessage: error.message })
+      if (error.status === 403 || error.status === 409) await this.loadUser()
+      this.setData({ roleMessage: error.message })
     } finally {
-      this.setData({ adminSaving: false })
+      this.setData({ roleBusy: false, roleStatus: '' })
     }
   },
 
