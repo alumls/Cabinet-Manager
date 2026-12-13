@@ -74,6 +74,17 @@ mountCabinet({
     if (userPage) document.title = '设置 · 螺丝柜管理'
     else this.openTab('cabinet')
     this.refresh()
+
+    if (typeof EventSource === 'function') {
+      const roleUpdates = new EventSource('/api/user/role-events')
+      roleUpdates.onmessage = async event => {
+        if (this.refreshing) await this.refreshing
+        if (this.data.profile?.role !== event.data) await this.refresh(true)
+      }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.data.ready) void this.refresh(true)
+    })
   },
 
   async api(path, body) {
@@ -94,16 +105,18 @@ mountCabinet({
     return data
   },
 
-  async refresh() {
+  async refresh(keepDrafts = false) {
     if (this.refreshing) return this.refreshing
-    this.refreshing = this.data.userPage ? this.loadUser() : this.loadOverview()
+    this.refreshing = this.data.userPage ? this.loadUser(keepDrafts) : this.loadOverview()
     try { await this.refreshing } finally { this.refreshing = null }
   },
 
   setProfile({ profile, demoAccounts }) {
+    const canWrite = profile?.canWrite ?? false
     this.setData({
       profile: profile ? { ...profile, initial: Array.from(profile.name)[0] } : null,
-      canWrite: profile?.canWrite ?? false, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length)
+      canWrite, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length),
+      ...(!canWrite ? { showEdit: false, showInspection: false } : {})
     })
   },
 
@@ -206,9 +219,9 @@ mountCabinet({
     if (!selected?.editable || selected.unchanged) return
     this.setData({ roleBusy: true, roleStatus: '正在保存权限…', roleMessage: '' })
     try {
-      await this.api('/api/user/role', { openId, role: selected.draft, expectedRole: selected.role })
+      const { role, roleLabel } = await this.api('/api/user/role', { openId, role: selected.draft, expectedRole: selected.role })
       this.setData({ members: this.data.members.map(member =>
-        member.openId === openId ? { ...member, role: selected.draft, unchanged: member.draft === selected.draft } : member
+        member.openId === openId ? { ...member, role, roleLabel, unchanged: member.draft === role } : member
       ) })
       showToast('权限已保存')
     } catch (error) {
@@ -227,8 +240,6 @@ mountCabinet({
       this.cabinetStates = result.cabinetStates
       this.reserveStates = result.reserveStates
       this.setProfile(result)
-      // The old process can serve these frontend files before it is restarted.
-      if (!result.profile) this.setData({ canWrite: true })
       this.setDuty(result.duty)
       this.renderCabinet()
       if (this.data.showDrawer) this.setDrawer(this.data.drawer.id)

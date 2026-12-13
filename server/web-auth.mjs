@@ -70,7 +70,7 @@ export function webAuth({ origin, identify, authorize, onSignIn }) {
       if (typeof profile.openId !== 'string' || !/^ou_[a-zA-Z0-9_-]+$/.test(profile.openId)) {
         throw new Error('飞书未返回有效 Open ID')
       }
-      onSignIn?.(profile)
+      await onSignIn?.(profile)
     } catch (error) {
       console.error('飞书登录失败', error.message)
       const detail = error instanceof FeishuRequestError ? error.message + '。' : ''
@@ -79,7 +79,7 @@ export function webAuth({ origin, identify, authorize, onSignIn }) {
     expire(sessions)
     sessions.delete(fromCookie(req, sessionCookie))
     const id = token()
-    sessions.set(id, { profile, expires: Date.now() + sessionSeconds * 1000 })
+    sessions.set(id, { profile: { openId: profile.openId }, expires: Date.now() + sessionSeconds * 1000 })
     res.setHeader('Set-Cookie', [
       cookie(oauthCookie, '', 0),
       cookie(sessionCookie, id, sessionSeconds)

@@ -34,7 +34,6 @@ HOST=127.0.0.1
 PUBLIC_BASE_URL=https://abc.nyat.app:47303
 FEISHU_APP_ID=填写飞书应用的AppID
 FEISHU_APP_SECRET=填写飞书应用的AppSecret
-ENABLE_NOTIFICATIONS=0
 ```
 
 `PUBLIC_BASE_URL` 用 SakuraFrp 的 HTTPS 域名和**远程端口**，App Secret 只保存在本机的 `.env`。运行 `npm start`，确认 [正式服务健康检查](http://127.0.0.1:8793/health) 返回 `{"ok":true}`。启动 SakuraFrp 隧道，再用手机流量打开公网地址，应看到「使用飞书登录」。
@@ -54,13 +53,13 @@ ENABLE_NOTIFICATIONS=0
 
 ### 4. 加入名单并验证柜面
 
-1. 用自己的飞书账号打开正式主页，点击「使用飞书登录」。如果页面显示「你已完成飞书登录」和 Open ID，说明公网回调和飞书身份验证都已通过，接下来只需把该账号加进名单。
-2. 第一次配置时将 [roster.example.json](roster.example.json) 复制为 `roster.json`。按轮值顺序填写姓名和网页显示的 `ou_…` Open ID。Open ID 必须来自这个飞书应用。每天安排一人，包含周末。给负责管理权限的成员设置 `"role": "admin"`。旧名单里省略 `role` 的成员默认为「可写」。
+1. 用自己的飞书账号打开正式主页，点击「使用飞书登录」。首次登录会自动写入成员名单，可在「设置 → 账号」中查看 Open ID 和当前权限。
+2. 在 `roster.json` 中按轮值顺序填写姓名和网页显示的 `ou_…` Open ID，格式参考 [roster.example.json](roster.example.json)。Open ID 必须来自这个飞书应用。每天安排一人，包含周末。给负责管理权限的成员设置 `"role": "admin"`。若该成员是登录后自动写入的记录，手动纳入轮值或设置为管理员时，应移除该记录中的 `"source": "feishu"`。手工配置中省略 `role` 的成员默认为「可写」。
 3. 保存后，在正式服务终端按 `Ctrl+C`，再运行 `npm start`。从**主页**重新登录一次，进入柜面后试着保存一条库存变更，确认日志显示正确的规格和登记人。
 
 已生效的当天排班和已生成周报中的排班会保留。如果正式名单还没准备齐，先测登录和库存，确认排班后再开启通知。
 
-「今日值日」显示当天值日人的飞书头像。要让其他成员也能看到头像，在「权限管理」开通**应用身份**的 `contact:contact.base:readonly`（获取通讯录基本信息）和 `contact:user.base:readonly`（获取用户基本信息），并在「数据权限」的通讯录范围中加入机械组轮值成员。保存并发布应用新版本。头像暂时不可用时，卡片显示「值」字占位。[飞书获取单个用户信息](https://open.feishu.cn/document/server-docs/contact-v3/user/get)
+「今日值日」从本地头像库显示当天值日人的头像。头像会在该成员登录或管理员同步资料时下载。头像暂时不可用时，卡片显示「值」字占位。
 
 ### 成员权限
 
@@ -73,19 +72,39 @@ ENABLE_NOTIFICATIONS=0
 | 维护 `maintenance` | 在可写基础上管理可读和可写成员，可以在这两档之间调整。 |
 | 管理员 `admin` | 在可写基础上管理可读、可写和维护成员，可以在这三档之间调整。 |
 
-管理员身份通过本机 `roster.json` 设置或移除，修改名单后重启正式服务。在「设置」中保存的成员权限优先于名单中的普通初始权限，并随 `runtime/cabinet.sqlite` 一起保存。权限调整即时生效。名单顺序继续决定轮值，若当天值日人为「可读」，需要给该成员可写权限后才能提交巡检。
+正式服务在 `roster.json` 中保存成员的 `role`，并在每次校验权限时读取该文件。管理员身份通过手工修改 `roster.json` 设置或移除。「设置」中的权限修改保存后立即生效，已打开的成员页面会自动更新。旧版本在 SQLite 中保存的权限会在首次启动时迁移到名单。名单顺序继续决定轮值，若当天值日人为「可读」，需要给该成员可写权限后才能提交巡检。
 
 #### 更新飞书成员信息
 
 管理员可在「设置 → 成员权限」点击「更新飞书信息」。程序将 `roster.json` 中已有成员和成功通过本程序飞书登录的成员提交给通讯录批量查询接口，只同步飞书在应用通讯录权限范围内返回的资料。飞书后台需要开通应用身份的 `contact:contact.base:readonly` 和 `contact:user.base:readonly`，并将所需成员加入应用的通讯录数据范围。[飞书批量获取用户信息](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/batch)
 
-姓名、Open ID 和可下载的头像存入 `runtime/cabinet.sqlite`。新导入成员默认为「可读」，已有权限会继续生效，也可以按当前权限层级调整。轮值仍由 `roster.json` 决定。同步后，如果飞书未再返回某位仅通过同步加入的成员，该成员将暂停访问。程序没有功能上线前的完整登录记录，旧名单之外的成员需要先完成一次飞书登录，再由管理员同步。
+每次成功完成飞书登录，或由管理员同步时，程序按 Open ID 把姓名和 Open ID 写入 `roster.json`，并把下载成功的头像保存在 `runtime/cabinet.sqlite`。网页从这两处读取成员资料。头像下载暂时失败时，已有的本地头像仍可使用。首次升级会把已有同步成员补入 `roster.json`。
+
+新成员首次登录即可访问柜面。初始权限由 [config.json](config.json) 的 `registration` 决定，默认给「机械组」可写权限，其他成员可读。以后登录和同步只更新个人资料，成员权限由 `roster.json` 和管理员的调整决定。自动登记的成员带有 `"source": "feishu"`，由配置的轮值名单决定谁参加巡检。仅通过旧同步流程加入的成员继续按飞书通讯录数据范围校验访问资格。
+
+按部门分配权限需要应用身份的 `contact:user.department:readonly`（获取用户组织架构信息），且成员和部门可在应用通讯录数据范围内查询。按部门名称匹配时，还需要 `contact:department.base:readonly`（获取部门基础信息）。填写规则的 `departmentId` 可直接匹配 Open Department ID（`od-…`）。配置了部门规则但无法核实时，新成员以可读权限登记。[查询用户部门](https://open.feishu.cn/document/server-docs/contact-v3/user/get) · [查询部门名称](https://open.feishu.cn/document/server-docs/contact-v3/department/get)
+
+#### 程序配置
+
+编辑项目根目录的 [config.json](config.json)，保存后重启服务。时间均为北京时间，星期使用数字 `1` 到 `7` 表示周一到周日。
+
+| 配置项 | 用途 |
+| --- | --- |
+| `registration.defaultRole` | 部门已核实且没有匹配规则时的初始权限。 |
+| `registration.departmentRoles` | 按数组顺序匹配。每条规则填写 `departmentId` 或 `departmentName`，以及 `role`。同时填写时使用 ID。初始权限可填 `read`、`write`、`maintenance`。 |
+| `dutySchedule.enabled` | 是否自动生成值日安排。关闭后仍可查看已经生成的排班。 |
+| `dutySchedule.weekdays` | 哪些星期几参加轮值。例如 `[1, 2, 3, 4, 5]` 只生成工作日的排班。 |
+| `notifications.enabled`、`notifications.chatId` | 通知总开关，以及周报发送到的 `oc_…` 群聊 ID。 |
+| `notifications.dailyReminder` | 值日私信开关 `enabled` 和发送时间 `time`。 |
+| `notifications.weeklyReport` | 周报开关、发送星期 `weekday`、时间 `time`、是否附下周排班 `includeNextWeekDuty`、展开的变更条数 `maxChangeEntries`。 |
+
+缺少 `config.json` 或其中的通知字段时，服务会使用旧的 `.env` 通知配置作为缺省值。`chatId` 留空时会读取 `FEISHU_CHAT_ID`。应用凭证和公网地址保存在 `.env`。
 
 ### 5. 验证通知、生成二维码
 
-把应用机器人加入机械组群，确认它能发言。获取群聊的 `oc_…` ID，填入 `FEISHU_CHAT_ID`。确认名单、群聊和公网入口无误，再把 `ENABLE_NOTIFICATIONS` 改为 `1` 并重启。若已到当天的发送时间，服务可能立即补发通知。先验证一条值日私信和一条群消息，并打开消息中的入口链接。[群聊 ID 获取方式](https://open.feishu.cn/document/server-docs/group/chat/intro)
+把应用机器人加入机械组群，确认它能发言。获取群聊的 `oc_…` ID，填入 `config.json` 的 `notifications.chatId`。确认名单、群聊和公网入口无误，再将 `notifications.enabled` 设为 `true` 并重启。若已到当天的发送时间，服务可能立即补发通知。先验证一条值日私信和一条群消息，并打开消息中的入口链接。[群聊 ID 获取方式](https://open.feishu.cn/document/server-docs/group/chat/intro)
 
-默认北京时间每天 09:00 私信当天值日人，每周一 09:00 在群里发送**下周一至周日的排班**和**上周一至周日的周报**。可分别通过 `DAILY_TIME` 和 `WEEKLY_TIME` 设置发送时间，格式为 `HH:MM`。
+默认北京时间 09:00 私信当天值日人，每周一 09:00 在群里发送**下周排班**和**上周周报**。在 `notifications.dailyReminder` 和 `notifications.weeklyReport` 中可分别设置发送时间。
 
 运行 `npm run qr`，使用终端输出的公网主页地址制作二维码，或按终端提示生成 PNG。打印前，让名单内成员用手机飞书扫一扫，确认能登录、找到抽屉和保存状态。
 
@@ -100,7 +119,7 @@ ENABLE_NOTIFICATIONS=0
 | 提示「本地演示已运行」或「正式服务已运行」 | 直接使用已启动的服务。要重启时，在运行该服务的原终端按 `Ctrl+C`，再运行对应的启动命令。 |
 | 提示「端口已被占用」 | 运行 `netstat -ano -p TCP`，找到 8791 或 8793 对应的监听进程，确认用途后关闭它，再启动螺丝柜。 |
 | 公网提示 `503` 或证书警告 | 先检查本机 `http://127.0.0.1:8793/health`，再确认隧道指向 `127.0.0.1:8793`，启动器日志应显示已加载对应子域名的证书。 |
-| 飞书提示授权成功，网页显示 Open ID | 登录已完成。把该账号加入 `roster.json`，重启服务并从主页重新登录。 |
+| 飞书提示授权成功，网页显示 Open ID | 登录已完成。此前仅通过旧同步流程加入的账号可能需要管理员核对访问权限。首次部署时，可手动在 `roster.json` 配置首位管理员并重启服务。 |
 | 更新飞书信息时报 `99991672` | 在当前企业自建应用的「权限管理」中按页面提示开通缺少的应用身份权限。批量获取成员需要 `contact:contact.base:readonly`（获取通讯录基本信息）。在「版本管理与发布」提交新版本，待权限生效后再次同步。[飞书权限申请说明](https://open.feishu.cn/document/faq/trouble-shooting/how-to-fix-the-99991672-error?lang=zh-CN) |
 | 旧版服务在 `/oauth/v3/token` 报 `20049` | 当前代码使用飞书 v2 接口换取登录凭证，并保留 PKCE 校验。用当前代码重启服务，从主页重新发起授权。回调链接中的授权码只使用一次。[飞书 SDK 问题记录](https://github.com/larksuite/oapi-sdk-go/issues/230) |
 | Node.js 显示 SQLite 的 `ExperimentalWarning` | 这是该 Node.js 版本的提示。终端打印「服务已启动」且 `/health` 返回正常，就可以继续。 |

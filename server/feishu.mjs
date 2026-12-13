@@ -3,7 +3,6 @@ const accounts = 'https://accounts.feishu.cn'
 const avatarDomains = ['feishu.cn', 'feishucdn.com', 'larksuite.com', 'larksuitecdn.com', 'byteimg.com', 'pstatp.com']
 const avatarTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
 const maxAvatarBytes = 256 * 1024
-export const avatarSources = avatarDomains.flatMap(host => [`https://${host}`, `https://*.${host}`]).join(' ')
 
 function avatarUrl(value) {
   if (typeof value !== 'string') return ''
@@ -28,8 +27,7 @@ export class FeishuRequestError extends Error {
 
 export function feishuClient(appId, appSecret, http = fetch) {
   let cachedTenant
-  let cachedAvatar
-  async function request(path, { body, token, stage = path } = {}) {
+  async function request(path, { body, token, stage = path, signal = AbortSignal.timeout(10_000) } = {}) {
     const headers = {}
     if (body) headers['Content-Type'] = 'application/json'
     if (token) headers.Authorization = 'Bearer ' + token
@@ -38,7 +36,7 @@ export function feishuClient(appId, appSecret, http = fetch) {
       response = await http(api + path, {
         method: body ? 'POST' : 'GET', headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(10_000), redirect: 'error'
+        signal, redirect: 'error'
       })
     } catch (cause) {
       throw new Error(`${stage}时无法连接飞书`, { cause })
@@ -57,24 +55,15 @@ export function feishuClient(appId, appSecret, http = fetch) {
     return result
   }
 
-  async function tenantToken() {
+  async function tenantToken(signal) {
     if (cachedTenant?.expires > Date.now()) return cachedTenant.value
     const result = await request('/auth/v3/tenant_access_token/internal', {
-      body: { app_id: appId, app_secret: appSecret }
+      body: { app_id: appId, app_secret: appSecret }, signal
     })
     const value = result.tenant_access_token
     if (!value) throw new Error('飞书未返回应用凭证')
     cachedTenant = { value, expires: Date.now() + (result.expire - 60) * 1000 }
     return value
-  }
-
-  async function lookupAvatar(openId) {
-    const { data } = await request('/contact/v3/users/' + encodeURIComponent(openId) + '?user_id_type=open_id', {
-      token: await tenantToken(), stage: '读取飞书值日头像'
-    })
-    const user = data?.user
-    if (user?.open_id !== openId) return ''
-    return contactAvatar(user)
   }
 
   return {
@@ -102,21 +91,44 @@ export function feishuClient(appId, appSecret, http = fetch) {
       if (!data?.open_id) throw new Error('飞书未返回用户 Open ID')
       return {
         openId: data.open_id,
+        name: typeof data.name === 'string' ? data.name.trim() : '',
         avatarUrl: avatarUrl(data.avatar_thumb) || avatarUrl(data.avatar_url)
       }
     },
-    memberAvatar(openId) {
-      if (cachedAvatar?.openId === openId && cachedAvatar.expires > Date.now()) return cachedAvatar.result
-      const entry = { openId, expires: Infinity }
-      entry.result = lookupAvatar(openId).catch(error => {
-        console.warn('值日头像暂不可用', error.message)
-        return ''
-      }).then(url => {
-        entry.expires = Date.now() + (url ? 3600 : 300) * 1000
-        return url
+    async initialRole(openId, { departmentRoles, defaultRole }) {
+      if (!departmentRoles.length) return defaultRole
+      const signal = AbortSignal.timeout(5000)
+      const token = await tenantToken(signal)
+      const query = '?user_id_type=open_id&department_id_type=open_department_id'
+      const { data } = await request('/contact/v3/users/' + encodeURIComponent(openId) + query, {
+        token, signal, stage: '读取飞书成员所属部门'
       })
-      cachedAvatar = entry
-      return entry.result
+      const user = data?.user
+      if (user?.open_id !== openId || !Array.isArray(user.department_ids)) return 'read'
+      const status = user.status
+      if (status?.is_frozen || status?.is_resigned || status?.is_exited || status?.is_unjoin) return 'read'
+      const ids = [...new Set(user.department_ids.filter(id => typeof id === 'string' && /^od-[a-zA-Z0-9_-]+$/.test(id)))]
+      let names
+      for (const rule of departmentRoles) {
+        if (rule.departmentId) {
+          if (ids.includes(rule.departmentId)) return rule.role
+          continue
+        }
+        if (!names) {
+          const departments = await Promise.allSettled(ids.map(id => request(
+            '/contact/v3/departments/' + encodeURIComponent(id) + '?department_id_type=open_department_id',
+            { token, signal, stage: '读取飞书部门名称' }
+          )))
+          names = departments.map((result, index) => {
+            const department = result.status === 'fulfilled' ? result.value.data?.department : null
+            if (department?.open_department_id !== ids[index] || department.status?.is_deleted) return []
+            return [department.name, department.i18n_name?.zh_cn].filter(Boolean)
+          })
+        }
+        if (names.some(aliases => aliases.includes(rule.departmentName))) return rule.role
+        if (names.some(aliases => !aliases.length)) return 'read'
+      }
+      return defaultRole
     },
     async memberProfiles(openIds) {
       if (!openIds.length) return []

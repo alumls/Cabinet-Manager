@@ -14,9 +14,12 @@ export function addDays(date, count) {
   return day.toISOString().slice(0, 10)
 }
 
+export function weekday(date) {
+  return new Date(date + 'T00:00:00Z').getUTCDay() || 7
+}
+
 export function monday(date) {
-  const day = new Date(date + 'T00:00:00Z').getUTCDay()
-  return addDays(date, -((day + 6) % 7))
+  return addDays(date, 1 - weekday(date))
 }
 
 export function boundary(date) {

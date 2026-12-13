@@ -1,10 +1,12 @@
 import { createServer } from 'node:http'
-import { readFileSync, existsSync } from 'node:fs'
-import { avatarSources, feishuClient } from './feishu.mjs'
-import { boundary, localClock, monday, addDays } from './calendar.mjs'
-import { openStore, cabinetStates, reserveStates, roleLabels, editableRoles, problem, readText } from './store.mjs'
+import { readFileSync } from 'node:fs'
+import { feishuClient } from './feishu.mjs'
+import { boundary, localClock, monday, addDays, weekday } from './calendar.mjs'
+import { readConfig } from './config.mjs'
+import { openStore, cabinetStates, reserveStates, roleLabels, editableRoles, problem } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
 import { fromCookie, webAuth, loginPage, demoLoginPage, redirect } from './web-auth.mjs'
+import { readRoster, writeRoster, mergeRosterProfiles } from './roster.mjs'
 
 const demo = process.argv.includes('--demo')
 const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
@@ -15,57 +17,42 @@ const demoSignedOut = 'signed-out'
 const rosterFile = process.env.ROSTER_FILE || 'roster.json'
 const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
-const enabled = !demo && process.env.ENABLE_NOTIFICATIONS === '1'
+const config = readConfig()
+const { dailyReminder, weeklyReport } = config.notifications
+const enabled = !demo && config.notifications.enabled && (dailyReminder.enabled || weeklyReport.enabled)
 const origin = demo ? '' : publicOrigin(process.env.PUBLIC_BASE_URL)
-const options = {
-  dailyTime: process.env.DAILY_TIME || '09:00',
-  weeklyTime: process.env.WEEKLY_TIME || '09:00',
-  chatId: process.env.FEISHU_CHAT_ID,
-  link: origin + '/'
-}
+const notificationOptions = { ...config.notifications, link: origin + '/' }
 
-function loadRoster() {
-  if (demo) return [
-    { name: '林晓', openId: 'demo_0', role: 'admin' },
-    { name: '陈宇', openId: 'demo_1', role: 'maintenance' },
-    { name: '许然', openId: 'demo_2', role: 'write' },
-    { name: '周禾', openId: 'demo_3', role: 'read' }
-  ]
-  const source = existsSync(rosterFile) ? readFileSync(rosterFile, 'utf8').replace(/^\uFEFF/, '') : '[]'
-  const list = JSON.parse(source)
-  if (!Array.isArray(list)) throw new Error('值日名单必须是 JSON 数组')
-  const ids = new Set()
-  return list.map(person => {
-    const name = readText(person?.name, 40, '姓名')
-    const openId = person?.openId
-    if (!name || typeof openId !== 'string' || !/^ou_[a-zA-Z0-9_-]+$/.test(openId) || ids.has(openId)) {
-      throw new Error('值日名单有无效姓名、Open ID 或重复成员')
-    }
-    const role = person.role ?? 'write'
-    if (typeof role !== 'string' || !Object.hasOwn(roleLabels, role)) throw new Error(`成员「${name}」的权限无效`)
-    ids.add(openId)
-    return { name, openId, role }
-  })
-}
-
-const roster = loadRoster()
+const roster = demo ? [
+  { name: '林晓', openId: 'demo_0', role: 'admin' },
+  { name: '陈宇', openId: 'demo_1', role: 'maintenance' },
+  { name: '许然', openId: 'demo_2', role: 'write' },
+  { name: '周禾', openId: 'demo_3', role: 'read' }
+] : readRoster(rosterFile)
 if (!demo && (!/^cli_[a-zA-Z0-9]+$/.test(appId) || !appSecret)) {
   throw new Error('请设置 FEISHU_APP_ID 与 FEISHU_APP_SECRET，或运行 npm run demo')
 }
-if (enabled && (!/^oc_[a-zA-Z0-9_-]+$/.test(options.chatId) || roster.length === 0)) {
-  throw new Error('启用通知前请配置机械组群聊 ID 和值日名单')
-}
-if (!demo && [options.dailyTime, options.weeklyTime].some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
-  throw new Error('通知时间必须使用 HH:MM 格式')
+if (enabled && weeklyReport.enabled && !/^oc_[a-zA-Z0-9_-]+$/.test(notificationOptions.chatId)) {
+  throw new Error('启用周报前请在 config.json 的 notifications.chatId 配置飞书群聊 ID')
 }
 
 const databaseFile = demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite'
 let store
 let syncingMembers = false
+const roleStreams = new Map()
 const feishu = feishuClient(appId, appSecret)
 const auth = webAuth({
   origin, identify: feishu.identify, authorize: feishu.authorize,
-  onSignIn: profile => store.recordFeishuLogin(profile.openId)
+  async onSignIn(profile) {
+    const newMember = !readRoster(rosterFile).some(person => person.openId === profile.openId)
+    const roleCheck = newMember ? feishu.initialRole(profile.openId, config.registration).catch(error => {
+      console.warn('读取新成员所属部门失败，使用默认可读权限', error.message)
+      return 'read'
+    }) : 'read'
+    const [initialLoginRole] = await Promise.all([roleCheck, cacheAvatar(profile)])
+    store.setRoster(mergeRosterProfiles(rosterFile, [profile], { initialLoginRole }))
+    store.recordFeishuLogin(profile)
+  }
 })
 const webFiles = new Map([
   ['/', ['text/html', './web/index.html']],
@@ -116,6 +103,15 @@ function setDemoAccount(res, openId) {
   res.setHeader('Set-Cookie', `${demoCookie}=${openId}; Path=/; HttpOnly; SameSite=Strict`)
 }
 
+function reloadRoster() {
+  try {
+    store.setRoster(readRoster(rosterFile))
+  } catch (error) {
+    console.error('读取本地成员名单失败', error.message)
+    throw problem(503, '暂时无法读取 roster.json，请检查成员名单')
+  }
+}
+
 function getActor(req) {
   if (demo) {
     const person = demoMember(req)
@@ -124,9 +120,16 @@ function getActor(req) {
   }
   const session = auth.signedIn(req)
   if (!session) throw problem(401, '请重新登录')
+  reloadRoster()
   const person = store.member(session.openId)
   if (!person) throw problem(403, '你还未加入螺丝柜成员名单')
-  return { ...person, avatarUrl: person.avatarUrl || session.avatarUrl }
+  return person
+}
+
+async function cacheAvatar(profile) {
+  if (profile.avatarUrl && !store.hasSavedAvatar(profile.openId, profile.avatarUrl)) {
+    profile.avatar = await feishu.downloadAvatar(profile.avatarUrl)
+  }
 }
 
 function canWrite(role) {
@@ -140,7 +143,7 @@ function requireWrite(actor) {
 function profileData(actor) {
   return {
     profile: {
-      name: actor.name, roleLabel: roleLabels[actor.role], avatarUrl: actor.avatarUrl || '',
+      name: actor.name, role: actor.role, roleLabel: roleLabels[actor.role], avatarUrl: actor.avatarUrl || '',
       canWrite: canWrite(actor.role), canManage: editableRoles(actor.role).length > 0,
       canSyncFeishu: actor.role === 'admin'
     },
@@ -149,6 +152,25 @@ function profileData(actor) {
       current: person.openId === actor.openId
     })) : []
   }
+}
+
+function streamRole(req, res, actor) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' })
+  const send = message => {
+    if (!demo && auth.signedIn(req)?.openId !== actor.openId) return res.end()
+    res.write(message)
+  }
+  const streams = roleStreams.get(actor.openId) || new Set()
+  roleStreams.set(actor.openId, streams)
+  streams.add(send)
+  send(`data: ${actor.role}\n\n`)
+  const heartbeat = setInterval(() => send(': keep-alive\n\n'), 25000)
+  heartbeat.unref()
+  res.once('close', () => {
+    clearInterval(heartbeat)
+    streams.delete(send)
+    if (!streams.size) roleStreams.delete(actor.openId)
+  })
 }
 
 async function syncMembers(req, actor) {
@@ -165,13 +187,10 @@ async function syncMembers(req, actor) {
       throw problem(502, `${message}。请在飞书开发者后台为应用开通应用身份权限 ${scopes}，发布新版本后重试。`)
     })
     for (let offset = 0; offset < profiles.length; offset += 6) {
-      await Promise.all(profiles.slice(offset, offset + 6).map(async profile => {
-        if (profile.avatarUrl && !store.hasSavedAvatar(profile.openId, profile.avatarUrl)) {
-          profile.avatar = await feishu.downloadAvatar(profile.avatarUrl)
-        }
-      }))
+      await Promise.all(profiles.slice(offset, offset + 6).map(cacheAvatar))
     }
     if (getActor(req).role !== 'admin') throw problem(403, '只有管理员可以更新飞书信息')
+    store.setRoster(mergeRosterProfiles(rosterFile, profiles))
     store.syncFeishuMembers(openIds, profiles)
     return { updated: profiles.length, skipped: openIds.length - profiles.length }
   } finally {
@@ -183,7 +202,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'same-origin')
-  res.setHeader('Content-Security-Policy', `default-src 'self'; img-src 'self' ${avatarSources}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`)
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   if (!demo) res.setHeader('Strict-Transport-Security', 'max-age=86400')
   try {
     const now = new Date()
@@ -198,7 +217,11 @@ const server = createServer(async (req, res) => {
       throw problem(403, '请从正式网页地址提交')
     }
     if (!demo && route === 'GET /auth/feishu') {
-      if (store.member(auth.signedIn(req)?.openId)) return redirect(res, '/')
+      const session = auth.signedIn(req)
+      if (session) {
+        reloadRoster()
+        if (store.member(session.openId)) return redirect(res, '/')
+      }
       return auth.begin(req, res)
     }
     if (!demo && route === 'GET ' + callbackPath) {
@@ -219,9 +242,10 @@ const server = createServer(async (req, res) => {
     if (!demo && (route === 'GET /' || route === 'GET /user')) {
       const session = auth.signedIn(req)
       if (!session) return url.pathname === '/' ? loginPage(res) : redirect(res, '/')
+      reloadRoster()
       if (!store.member(session.openId)) {
         if (url.pathname === '/user') return redirect(res, '/')
-        return loginPage(res, 403, '你已完成飞书登录。请把 Open ID 发给管理员加入成员名单。', session.openId)
+        return loginPage(res, 403, '你已完成飞书登录。请联系管理员核对柜面访问权限。', session.openId)
       }
     }
     if (req.method === 'GET' && webFiles.has(url.pathname)) {
@@ -244,12 +268,7 @@ const server = createServer(async (req, res) => {
     }
     if (route === 'GET /api/duty-avatar') {
       const openId = store.dutyOpenId(today)
-      const member = store.member(openId)
-      let avatarUrl = ''
-      if (!demo && member) {
-        const sessionAvatar = openId === actor.openId ? actor.avatarUrl : ''
-        avatarUrl = member.avatarUrl || sessionAvatar || await feishu.memberAvatar(openId)
-      }
+      const avatarUrl = store.member(openId)?.avatarUrl || ''
       return json(res, 200, { day: today, avatarUrl })
     }
     if (route === 'GET /api/member-avatar') {
@@ -272,12 +291,14 @@ const server = createServer(async (req, res) => {
         })) : []
       })
     }
+    if (route === 'GET /api/user/role-events') return streamRole(req, res, actor)
     if (route === 'POST /api/user/role') {
       if (!editableRoles(actor.role).length) throw problem(403, '只有维护和管理员可以修改成员权限')
       const data = await body(req)
       const current = getActor(req)
-      store.updateRole(current.openId, data)
-      return json(res, 200, { ok: true })
+      const role = store.updateRole(current.openId, data)
+      for (const send of roleStreams.get(data.openId) || []) send(`data: ${role}\n\n`)
+      return json(res, 200, { ok: true, role, roleLabel: roleLabels[role] })
     }
     if (route === 'POST /api/user/sync-feishu') {
       return json(res, 200, await syncMembers(req, actor))
@@ -333,10 +354,15 @@ async function notify() {
   if (sending) return
   sending = true
   try {
+    reloadRoster()
     const now = new Date()
     const { date, time } = localClock(now)
-    store.queueNotifications(date, time, options)
+    store.queueNotifications(date, time, notificationOptions)
     for (const job of store.readyJobs(date, now.getTime())) {
+      const active = job.kind === 'open_id'
+        ? dailyReminder.enabled && time >= dailyReminder.time
+        : weeklyReport.enabled && job.recipient === notificationOptions.chatId && weekday(date) === weeklyReport.weekday && time >= weeklyReport.time
+      if (!active) continue
       try {
         store.sent(job.job, await feishu.send(job))
         console.log('飞书通知已发送', job.job)
@@ -376,7 +402,11 @@ server.once('error', async error => {
 
 server.listen(port, host, () => {
   try {
-    store = openStore(databaseFile, roster)
+    store = openStore(databaseFile, roster, demo ? undefined : updated => writeRoster(rosterFile, updated), config.dutySchedule)
+    if (!demo) {
+      store.setRoster(mergeRosterProfiles(rosterFile, store.savedFeishuProfiles(), { onlyMissing: true }))
+      store.migrateMemberRoles()
+    }
   } catch (error) {
     console.error(`无法打开螺丝柜数据库：${error.message}`)
     process.exitCode = 1

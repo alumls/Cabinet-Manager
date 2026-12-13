@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { addDays, boundary, monday } from './calendar.mjs'
+import { addDays, boundary, monday, weekday } from './calendar.mjs'
+import { allWeekdays } from './config.mjs'
 
 export const cabinetStates = ['充足', '告急', '无库存', '已下单', '待盘点']
 export const reserveStates = ['充足', '告急', '无库存', '已下单', '待盘点']
@@ -24,7 +25,7 @@ export function problem(status, message) {
   return Object.assign(new Error(message), { status })
 }
 
-export function openStore(filename, roster) {
+export function openStore(filename, initialRoster, persistRoster, dutySchedule = { enabled: true, weekdays: allWeekdays }) {
   if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true })
   const db = new DatabaseSync(filename)
   db.exec(`
@@ -43,6 +44,9 @@ export function openStore(filename, roster) {
     CREATE INDEX IF NOT EXISTS changes_at ON changes(at);
     CREATE TABLE IF NOT EXISTS member_roles (
       open_id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('read', 'write', 'maintenance'))
+    );
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      name TEXT PRIMARY KEY
     );
     CREATE TABLE IF NOT EXISTS feishu_logins (
       open_id TEXT PRIMARY KEY
@@ -79,22 +83,29 @@ export function openStore(filename, roster) {
     for (const id of catalog.keys()) insert.run(id)
   })
 
-  const rosterById = new Map(roster.map(person => [person.openId, person]))
+  let rosterById
+  let dutyRoster
+  function setRoster(roster) {
+    rosterById = new Map(roster.map(person => [person.openId, person]))
+    dutyRoster = roster.filter(person => person.source !== 'feishu')
+  }
+  setRoster(initialRoster)
+
   const rememberLogin = db.prepare('INSERT OR IGNORE INTO feishu_logins (open_id) VALUES (?)')
-  const syncedMember = db.prepare('SELECT name, avatar_url, avatar_type FROM feishu_members WHERE open_id = ? AND active = 1')
-  const syncedAvatar = db.prepare('SELECT avatar_type AS type, avatar_data AS data FROM feishu_members WHERE open_id = ? AND active = 1 AND avatar_data IS NOT NULL')
-  const activeMembers = db.prepare('SELECT open_id FROM feishu_members WHERE active = 1 ORDER BY name, open_id')
+  const savedMember = db.prepare('SELECT avatar_url, avatar_type, active FROM feishu_members WHERE open_id = ?')
+  const savedAvatar = db.prepare('SELECT avatar_type AS type, avatar_data AS data FROM feishu_members WHERE open_id = ? AND avatar_data IS NOT NULL')
+  const savedProfiles = db.prepare('SELECT open_id AS openId, name FROM feishu_members ORDER BY name, open_id')
   const knownFeishuIds = db.prepare('SELECT open_id FROM feishu_logins UNION SELECT open_id FROM feishu_members')
   const deactivateMember = db.prepare('UPDATE feishu_members SET active = 0 WHERE open_id = ? AND active = 1')
   const saveFeishuMember = db.prepare(`
-    INSERT INTO feishu_members (open_id, name, avatar_url, avatar_type, avatar_data)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (open_id) DO UPDATE SET name = excluded.name, active = 1,
-      avatar_type = CASE WHEN feishu_members.avatar_url = excluded.avatar_url AND excluded.avatar_data IS NULL
-        THEN feishu_members.avatar_type ELSE excluded.avatar_type END,
-      avatar_data = CASE WHEN feishu_members.avatar_url = excluded.avatar_url AND excluded.avatar_data IS NULL
-        THEN feishu_members.avatar_data ELSE excluded.avatar_data END,
-      avatar_url = excluded.avatar_url
+    INSERT INTO feishu_members (open_id, name, avatar_url, avatar_type, avatar_data, active)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (open_id) DO UPDATE SET
+      name = COALESCE(NULLIF(excluded.name, ''), feishu_members.name),
+      active = MAX(feishu_members.active, excluded.active),
+      avatar_type = COALESCE(excluded.avatar_type, feishu_members.avatar_type),
+      avatar_data = COALESCE(excluded.avatar_data, feishu_members.avatar_data),
+      avatar_url = CASE WHEN excluded.avatar_data IS NULL THEN feishu_members.avatar_url ELSE excluded.avatar_url END
   `)
   const getRole = db.prepare('SELECT role FROM member_roles WHERE open_id = ?')
   const setRole = db.prepare(`
@@ -102,24 +113,60 @@ export function openStore(filename, roster) {
     ON CONFLICT (open_id) DO UPDATE SET role = excluded.role
   `)
 
+  function replaceRoster(roster) {
+    persistRoster(roster)
+    setRoster(roster)
+  }
+
+  function migrateMemberRoles() {
+    if (!persistRoster) return
+    transaction(() => {
+      const migration = 'member-roles-to-roster'
+      if (db.prepare('SELECT name FROM app_migrations WHERE name = ?').get(migration)) return
+      const overrides = new Map(db.prepare('SELECT open_id, role FROM member_roles').all().map(row => [row.open_id, row.role]))
+      let changed = false
+      const roster = Array.from(rosterById.values(), person => {
+        const role = overrides.get(person.openId)
+        if (!role || role === person.role || (person.role === 'admin' && person.source !== 'feishu')) return person
+        changed = true
+        return { ...person, role }
+      })
+      if (changed) replaceRoster(roster)
+      db.prepare('INSERT INTO app_migrations (name) VALUES (?)').run(migration)
+    })
+  }
+
   function member(openId) {
     if (!openId) return null
     const person = rosterById.get(openId)
-    const synced = syncedMember.get(openId)
-    if (!person && !synced) return null
-    const initialRole = person ? person.role ?? 'write' : 'read'
-    const role = initialRole === 'admin' ? 'admin' : getRole.get(openId)?.role ?? initialRole
-    const avatarUrl = synced?.avatar_type ? '/api/member-avatar?openId=' + encodeURIComponent(openId) : synced?.avatar_url || ''
-    return { openId, name: synced?.name ?? person.name, role, avatarUrl }
+    if (!person) return null
+    const saved = savedMember.get(openId)
+    if (person.source === 'feishu' && person.registeredOnLogin !== true && saved?.active !== 1) return null
+    const initialRole = person.source === 'feishu'
+      ? (person.role === 'admin' ? 'read' : person.role ?? 'read')
+      : person.role ?? 'write'
+    const role = persistRoster || initialRole === 'admin' ? initialRole : getRole.get(openId)?.role ?? initialRole
+    const avatarUrl = saved?.avatar_type ? '/api/member-avatar?openId=' + encodeURIComponent(openId) : ''
+    return { openId, name: person.name, role, avatarUrl }
   }
 
   function members() {
-    const ids = new Set([...rosterById.keys(), ...activeMembers.all().map(row => row.open_id)])
-    return Array.from(ids, member)
+    return Array.from(rosterById.keys(), member).filter(Boolean)
   }
 
-  function recordFeishuLogin(openId) {
-    rememberLogin.run(openId)
+  function saveProfile(profile, active) {
+    saveFeishuMember.run(profile.openId, profile.name, profile.avatarUrl, profile.avatar?.type ?? null, profile.avatar?.data ?? null, active)
+  }
+
+  function recordFeishuLogin(profile) {
+    transaction(() => {
+      rememberLogin.run(profile.openId)
+      saveProfile(profile, 0)
+    })
+  }
+
+  function savedFeishuProfiles() {
+    return savedProfiles.all()
   }
 
   function feishuSyncIds() {
@@ -127,12 +174,12 @@ export function openStore(filename, roster) {
   }
 
   function hasSavedAvatar(openId, avatarUrl) {
-    const saved = syncedMember.get(openId)
+    const saved = savedMember.get(openId)
     return Boolean(saved?.avatar_type && saved.avatar_url === avatarUrl)
   }
 
   function memberAvatar(openId) {
-    return syncedAvatar.get(openId)
+    return member(openId) ? savedAvatar.get(openId) : undefined
   }
 
   function syncFeishuMembers(openIds, profiles) {
@@ -144,7 +191,7 @@ export function openStore(filename, roster) {
           deactivateMember.run(id)
           continue
         }
-        saveFeishuMember.run(id, profile.name, profile.avatarUrl, profile.avatar?.type ?? null, profile.avatar?.data ?? null)
+        saveProfile(profile, 1)
       }
     })
   }
@@ -159,7 +206,14 @@ export function openStore(filename, roster) {
       if (!target) throw problem(404, '成员已不在名单中')
       if (!allowed.includes(target.role)) throw problem(403, '你无权修改该成员的权限')
       if (target.role !== expectedRole) throw problem(409, '该成员的权限已变更，请刷新后重试')
-      if (target.role !== role) setRole.run(openId, role)
+      if (target.role !== role) {
+        if (persistRoster) {
+          replaceRoster(Array.from(rosterById.values(), person => person.openId === openId ? { ...person, role } : person))
+        } else {
+          setRole.run(openId, role)
+        }
+      }
+      return role
     })
   }
 
@@ -213,13 +267,16 @@ export function openStore(filename, roster) {
   const getLastDuty = db.prepare('SELECT * FROM duties ORDER BY day DESC LIMIT 1')
   const getDuty = db.prepare('SELECT * FROM duties WHERE day = ?')
   const saveDuty = db.prepare('INSERT INTO duties (day, open_id, name) VALUES (?, ?, ?)')
+  const dutyDays = new Set(dutySchedule.weekdays)
 
   function extendDuties(lastDay, through, save) {
-    let last = getLastDuty.get()
     const forecast = new Map()
+    if (!dutySchedule.enabled || !dutyRoster.length) return forecast
+    let last = getLastDuty.get()
     for (let date = last ? addDays(last.day, 1) : lastDay; date <= through; date = addDays(date, 1)) {
-      const prior = roster.findIndex(person => person.openId === last?.open_id)
-      const person = roster[(prior + 1) % roster.length]
+      if (!dutyDays.has(weekday(date))) continue
+      const prior = dutyRoster.findIndex(person => person.openId === last?.open_id)
+      const person = dutyRoster[(prior + 1) % dutyRoster.length]
       last = { day: date, open_id: person.openId, name: person.name, completed: null }
       if (save) saveDuty.run(date, person.openId, person.name)
       forecast.set(date, last)
@@ -235,9 +292,10 @@ export function openStore(filename, roster) {
       const days = Array.from({ length: 14 }, (_, index) => {
         const day = addDays(start, index)
         const duty = getDuty.get(day) ?? forecast.get(day)
-        if (!duty) return { day, name: '—', completed: null, today: false, mine: false }
+        if (!duty) return { day, name: '—', completed: null, today: day === today, mine: false }
+        const currentName = day >= today ? rosterById.get(duty.open_id)?.name : undefined
         return {
-          day, name: duty.name, completed: duty.completed, note: duty.note,
+          day, name: currentName ?? duty.name, completed: duty.completed, note: duty.note,
           today: day === today, mine: duty.open_id === actor.openId
         }
       })
@@ -254,7 +312,7 @@ export function openStore(filename, roster) {
     return transaction(() => {
       extendDuties(today, today, true)
       const duty = getDuty.get(today)
-      if (duty.open_id !== actor.openId) throw problem(403, '只有当天值日人可以提交巡检')
+      if (duty?.open_id !== actor.openId) throw problem(403, '只有当天值日人可以提交巡检')
       if (!duty.completed) db.prepare('UPDATE duties SET completed = ?, note = ? WHERE day = ?')
         .run(now.toISOString(), note, today)
     })
@@ -266,40 +324,48 @@ export function openStore(filename, roster) {
   `)
   const getJob = db.prepare('SELECT job FROM outbox WHERE job = ?')
 
-  function queueNotifications(date, time, options) {
+  function queueNotifications(date, time, { dailyReminder, weeklyReport, chatId, link }) {
     transaction(() => {
       extendDuties(date, date, true)
       const duty = getDuty.get(date)
-      if (time >= options.dailyTime && !getJob.get('daily-' + date)) {
+      if (duty && dailyReminder.enabled && time >= dailyReminder.time && !getJob.get('daily-' + date)) {
         const instruction = duty.completed ? '你已提交今日巡检。' : '请更新需要补充或已补充的规格，再提交今日巡检。'
         queue.run('daily-' + date, date, randomUUID(), duty.open_id, 'open_id',
-          `【螺丝柜值日提醒】${duty.name}，今天（${date}）轮到你巡检。${instruction}\n${options.link}`)
+          `【螺丝柜值日提醒】${duty.name}，今天（${date}）轮到你巡检。${instruction}\n${link}`)
       }
-      if (date === monday(date) && time >= options.weeklyTime && !getJob.get('weekly-' + date)) {
-        const nextMonday = addDays(date, 7)
-        const previousMonday = addDays(date, -7)
-        extendDuties(date, addDays(date, 13), true)
-        const plan = db.prepare('SELECT day, name FROM duties WHERE day BETWEEN ? AND ? ORDER BY day')
-          .all(nextMonday, addDays(date, 13))
-        const changes = events({ start: boundary(previousMonday), end: boundary(date), limit: -1 })
-        const checks = db.prepare('SELECT COUNT(*) AS total FROM duties WHERE day >= ? AND day < ? AND completed IS NOT NULL')
-          .get(previousMonday, date).total
+      if (!weeklyReport.enabled || weekday(date) !== weeklyReport.weekday || time < weeklyReport.time) return
+      const currentMonday = monday(date)
+      const weeklyJob = 'weekly-' + currentMonday
+      if (!getJob.get(weeklyJob)) {
+        const previousMonday = addDays(currentMonday, -7)
+        const nextWeekLines = []
+        if (weeklyReport.includeNextWeekDuty) {
+          const nextMonday = addDays(currentMonday, 7)
+          const nextSunday = addDays(currentMonday, 13)
+          extendDuties(date, nextSunday, true)
+          const plan = db.prepare('SELECT day, name FROM duties WHERE day BETWEEN ? AND ? ORDER BY day').all(nextMonday, nextSunday)
+          nextWeekLines.push('【机械组 · 下周螺丝柜值班】', ...(plan.length ? plan.map(row => `${row.day}  ${row.name}`) : ['下周暂无排班。']), '')
+        }
+        const changes = events({ start: boundary(previousMonday), end: boundary(currentMonday), limit: -1 })
+        const inspections = db.prepare('SELECT COUNT(*) AS scheduled, COUNT(completed) AS completed FROM duties WHERE day >= ? AND day < ?')
+          .get(previousMonday, currentMonday)
+        const scheduledDays = Math.max(inspections.scheduled, dutySchedule.enabled ? dutyDays.size : 0)
         const cabinet = changes.filter(row => row.field === 'cabinet')
         const shortage = cabinet.filter(row => row.value === '告急')
         const outOfStock = cabinet.filter(row => row.value === '无库存')
         const ordered = cabinet.filter(row => row.value === '已下单')
         const refilled = cabinet.filter(row => ['告急', '无库存', '已下单'].includes(row.previous) && row.value === '充足')
         const reserveCount = changes.length - cabinet.length
+        const inspectionSummary = scheduledDays ? `完成巡检 ${inspections.completed}/${scheduledDays} 天。` : '上周没有安排巡检。'
         const lines = [
-          '【机械组 · 下周螺丝柜值班】', ...plan.map(row => `${row.day}  ${row.name}`),
-          '', `【螺丝柜周报 · ${previousMonday} 至 ${addDays(date, -1)}】`,
-          `完成巡检 ${checks}/7 天。柜内告急 ${shortage.length} 次、无库存 ${outOfStock.length} 次、补充 ${refilled.length} 次、下单 ${ordered.length} 次。备用箱变更 ${reserveCount} 条。`,
-          ...(changes.length === 0 ? ['上周没有状态变更。'] : changes.slice(0, 12).map(row =>
+          ...nextWeekLines, `【螺丝柜周报 · ${previousMonday} 至 ${addDays(currentMonday, -1)}】`,
+          `${inspectionSummary}柜内告急 ${shortage.length} 次、无库存 ${outOfStock.length} 次、补充 ${refilled.length} 次、下单 ${ordered.length} 次。备用箱变更 ${reserveCount} 条。`,
+          ...(changes.length === 0 ? ['上周没有状态变更。'] : changes.slice(0, weeklyReport.maxChangeEntries).map(row =>
             `${row.part.drawerId} ${row.part.kind} ${row.part.spec} · ${row.fieldName} ${row.previous || '未填写'} → ${row.value || '未填写'}`)),
-          ...(changes.length > 12 ? ['其余变更可在小程序「变更日志 → 上周」查看。'] : []),
-          options.link
+          ...(changes.length > weeklyReport.maxChangeEntries ? ['详细变更可在小程序「变更日志 → 上周」查看。'] : []),
+          link
         ]
-        queue.run('weekly-' + date, date, randomUUID(), options.chatId, 'chat_id', lines.join('\n'))
+        queue.run(weeklyJob, date, randomUUID(), chatId, 'chat_id', lines.join('\n'))
       }
     })
   }
@@ -321,7 +387,8 @@ export function openStore(filename, roster) {
   }
 
   return {
-    db, member, members, updateRole, recordFeishuLogin, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
+    db, member, members, setRoster, updateRole, migrateMemberRoles, recordFeishuLogin,
+    savedFeishuProfiles, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
     drawers, update, events, schedule, dutyOpenId, complete, queueNotifications, readyJobs, sent, retry
   }
 }
