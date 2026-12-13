@@ -49,18 +49,16 @@ export function readConfig(filename = 'config.json', env = process.env) {
 
   const registration = section(config.registration, 'registration')
   const rules = registration.departmentRoles === undefined
-    ? [{ departmentName: '机械组', role: 'write' }]
+    ? [{ departmentId: env.FEISHU_MECHANICAL_DEPARTMENT_ID, role: 'write' }]
     : registration.departmentRoles
   requireValue(Array.isArray(rules), 'registration.departmentRoles', '必须是数组')
-  const departmentRoles = rules.map((value, index) => {
+  const departmentRoles = rules.flatMap((value, index) => {
     const field = `registration.departmentRoles[${index}]`
     const rule = section(value, field)
-    const departmentName = string(rule.departmentName, `${field}.departmentName`)
-    const departmentId = string(rule.departmentId, `${field}.departmentId`) ||
-      (departmentName === '机械组' ? env.FEISHU_MECHANICAL_DEPARTMENT_ID?.trim() || '' : '')
-    requireValue(departmentName || departmentId, field, '需要部门名称或 Open Department ID')
-    requireValue(!departmentId || /^od-[a-zA-Z0-9_-]+$/.test(departmentId), `${field}.departmentId`, '必须是 od- 开头的 Open Department ID')
-    return { departmentName, departmentId, role: role(rule.role, `${field}.role`) }
+    const departmentId = string(rule.departmentId, `${field}.departmentId`)
+    if (!departmentId) return []
+    requireValue(/^od-[a-zA-Z0-9_-]+$/.test(departmentId), `${field}.departmentId`, '必须是 od- 开头的 Open Department ID')
+    return [{ departmentId, role: role(rule.role, `${field}.role`) }]
   })
 
   const dutySchedule = section(config.dutySchedule, 'dutySchedule')

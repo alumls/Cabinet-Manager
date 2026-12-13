@@ -80,9 +80,9 @@ FEISHU_APP_SECRET=填写飞书应用的AppSecret
 
 每次成功完成飞书登录，或由管理员同步时，程序按 Open ID 把姓名和 Open ID 写入 `roster.json`，并把下载成功的头像保存在 `runtime/cabinet.sqlite`。网页从这两处读取成员资料。头像下载暂时失败时，已有的本地头像仍可使用。首次升级会把已有同步成员补入 `roster.json`。
 
-新成员首次登录即可访问柜面。初始权限由 [config.json](config.json) 的 `registration` 决定，默认给「机械组」可写权限，其他成员可读。以后登录和同步只更新个人资料，成员权限由 `roster.json` 和管理员的调整决定。自动登记的成员带有 `"source": "feishu"`，由配置的轮值名单决定谁参加巡检。仅通过旧同步流程加入的成员继续按飞书通讯录数据范围校验访问资格。
+新成员首次登录即可访问柜面。初始权限由 [config.json](config.json) 的 `registration` 决定。填写「机械组」的部门 ID 并将该规则的 `role` 设为 `write`，即可给匹配的新成员可写权限。以后登录和同步只更新个人资料，已有成员的权限可在「设置 → 成员权限」中调整。自动登记的成员带有 `"source": "feishu"`，由配置的轮值名单决定谁参加巡检。仅通过旧同步流程加入的成员继续按飞书通讯录数据范围校验访问资格。
 
-按部门分配权限需要应用身份的 `contact:user.department:readonly`（获取用户组织架构信息），且成员和部门可在应用通讯录数据范围内查询。按部门名称匹配时，还需要 `contact:department.base:readonly`（获取部门基础信息）。填写规则的 `departmentId` 可直接匹配 Open Department ID（`od-…`）。配置了部门规则但无法核实时，新成员以可读权限登记。[查询用户部门](https://open.feishu.cn/document/server-docs/contact-v3/user/get) · [查询部门名称](https://open.feishu.cn/document/server-docs/contact-v3/department/get)
+按部门分配权限需要应用身份的 `contact:user.department:readonly`（获取用户组织架构信息），且应用能在通讯录数据范围内读取该成员的所属部门。程序只匹配 Open Department ID（`od-…`）。配置了部门规则但无法核实时，新成员以可读权限登记。[查询用户部门](https://open.feishu.cn/document/server-docs/contact-v3/user/get)
 
 #### 程序配置
 
@@ -90,8 +90,8 @@ FEISHU_APP_SECRET=填写飞书应用的AppSecret
 
 | 配置项 | 用途 |
 | --- | --- |
-| `registration.defaultRole` | 部门已核实且没有匹配规则时的初始权限。 |
-| `registration.departmentRoles` | 按数组顺序匹配。每条规则填写 `departmentId` 或 `departmentName`，以及 `role`。同时填写时使用 ID。初始权限可填 `read`、`write`、`maintenance`。 |
+| `registration.defaultRole` | 没有配置部门规则，或者部门已核实且没有匹配规则时的初始权限。 |
+| `registration.departmentRoles` | 按数组顺序匹配。每条规则填写 `departmentId` 及 `role`，缺少 ID 的规则会被跳过。初始权限可填 `read`、`write`、`maintenance`。 |
 | `dutySchedule.enabled` | 是否自动生成值日安排。关闭后仍可查看已经生成的排班。 |
 | `dutySchedule.weekdays` | 哪些星期几参加轮值。例如 `[1, 2, 3, 4, 5]` 只生成工作日的排班。 |
 | `notifications.enabled`、`notifications.chatId` | 通知总开关，以及周报发送到的 `oc_…` 群聊 ID。 |

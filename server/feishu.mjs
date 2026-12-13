@@ -107,28 +107,8 @@ export function feishuClient(appId, appSecret, http = fetch) {
       if (user?.open_id !== openId || !Array.isArray(user.department_ids)) return 'read'
       const status = user.status
       if (status?.is_frozen || status?.is_resigned || status?.is_exited || status?.is_unjoin) return 'read'
-      const ids = [...new Set(user.department_ids.filter(id => typeof id === 'string' && /^od-[a-zA-Z0-9_-]+$/.test(id)))]
-      let names
-      for (const rule of departmentRoles) {
-        if (rule.departmentId) {
-          if (ids.includes(rule.departmentId)) return rule.role
-          continue
-        }
-        if (!names) {
-          const departments = await Promise.allSettled(ids.map(id => request(
-            '/contact/v3/departments/' + encodeURIComponent(id) + '?department_id_type=open_department_id',
-            { token, signal, stage: '读取飞书部门名称' }
-          )))
-          names = departments.map((result, index) => {
-            const department = result.status === 'fulfilled' ? result.value.data?.department : null
-            if (department?.open_department_id !== ids[index] || department.status?.is_deleted) return []
-            return [department.name, department.i18n_name?.zh_cn].filter(Boolean)
-          })
-        }
-        if (names.some(aliases => aliases.includes(rule.departmentName))) return rule.role
-        if (names.some(aliases => !aliases.length)) return 'read'
-      }
-      return defaultRole
+      const matchingRule = departmentRoles.find(rule => user.department_ids.includes(rule.departmentId))
+      return matchingRule?.role ?? defaultRole
     },
     async memberProfiles(openIds) {
       if (!openIds.length) return []
