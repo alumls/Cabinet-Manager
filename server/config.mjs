@@ -49,9 +49,13 @@ export function readConfig(filename = 'config.json', env = process.env) {
 
   const project = section(config.project, 'project')
   const version = string(project.version, 'project.version')
-  const githubUrl = string(project.githubUrl, 'project.githubUrl')
+  const { githubUrl: repositoryUrl = 'https://github.com/alumls/Cabinet-Manager' } = project
+  const githubUrl = string(repositoryUrl, 'project.githubUrl')
   requireValue(!githubUrl || /^https:\/\/github\.com\/[a-z0-9-]+\/[a-z0-9_.-]+\/?$/i.test(githubUrl),
     'project.githubUrl', '必须是 GitHub 仓库的 HTTPS 地址')
+  const feedbackContactOpenId = string(project.feedbackContactOpenId, 'project.feedbackContactOpenId')
+  requireValue(!feedbackContactOpenId || /^ou_[a-zA-Z0-9_-]+$/.test(feedbackContactOpenId),
+    'project.feedbackContactOpenId', '必须是 ou_ 开头的飞书 Open ID')
 
   const registration = section(config.registration, 'registration')
   const rules = registration.departmentRoles === undefined
@@ -82,7 +86,7 @@ export function readConfig(filename = 'config.json', env = process.env) {
     'notifications.weeklyReport.maxChangeEntries', '必须是非负整数')
 
   return {
-    project: { version, githubUrl },
+    project: { version, githubUrl, feedbackContactOpenId },
     registration: { defaultRole: role(registration.defaultRole === undefined ? 'read' : registration.defaultRole, 'registration.defaultRole'), departmentRoles },
     dutySchedule: { enabled: boolean(dutySchedule.enabled, true, 'dutySchedule.enabled'), weekdays },
     notifications: {

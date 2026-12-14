@@ -9,7 +9,6 @@ export const cabinetStates = ['充足', '告急', '无库存', '已下单', '待
 const defaultDrawerState = '待盘点'
 export const drawerStates = ['正常', '螺丝混在一起了QAQ', defaultDrawerState]
 export const roleLabels = { read: '可读', write: '可写', maintenance: '维护', admin: '管理员' }
-export const feedbackLimit = 1000
 const roles = Object.keys(roleLabels)
 
 export function editableRoles(role) {
@@ -62,11 +61,6 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     CREATE TABLE IF NOT EXISTS duties (
       day TEXT PRIMARY KEY, open_id TEXT NOT NULL, name TEXT NOT NULL,
       completed TEXT, note TEXT NOT NULL DEFAULT ''
-    );
-    CREATE TABLE IF NOT EXISTS feedback (
-      id INTEGER PRIMARY KEY, open_id TEXT NOT NULL, request_id TEXT NOT NULL,
-      author TEXT NOT NULL, message TEXT NOT NULL, at TEXT NOT NULL,
-      UNIQUE (open_id, request_id)
     );
     CREATE TABLE IF NOT EXISTS outbox (
       job TEXT PRIMARY KEY, day TEXT NOT NULL, uuid TEXT NOT NULL,
@@ -282,31 +276,6 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
         fieldName: '柜内'
       }
     })
-  }
-
-  const insertFeedback = db.prepare(`
-    INSERT INTO feedback (open_id, request_id, author, message, at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (open_id, request_id) DO NOTHING
-  `)
-  const findFeedback = db.prepare('SELECT id, message FROM feedback WHERE open_id = ? AND request_id = ?')
-  const feedbackPage = db.prepare('SELECT id, author, message, at FROM feedback WHERE id < ? ORDER BY id DESC LIMIT ?')
-
-  function addFeedback({ requestId, message }, actor, now) {
-    const text = readText(message, feedbackLimit, '反馈内容')
-    if (!text) throw problem(400, '请填写反馈内容')
-    if (typeof requestId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) {
-      throw problem(400, '反馈提交标识无效，请重新打开表单')
-    }
-    insertFeedback.run(actor.openId, requestId, actor.name, text, now.toISOString())
-    const saved = findFeedback.get(actor.openId, requestId)
-    if (saved.message !== text) throw problem(409, '这条反馈已提交，请重新打开表单')
-    return saved.id
-  }
-
-  function listFeedback(before = Number.MAX_SAFE_INTEGER) {
-    const pageSize = 20
-    const rows = feedbackPage.all(before, pageSize + 1)
-    return { items: rows.slice(0, pageSize), next: rows.length > pageSize ? rows[pageSize - 1].id : null }
   }
 
   const previousDuty = db.prepare('SELECT day, open_id FROM duties WHERE day < ? ORDER BY day DESC LIMIT 1')
@@ -553,7 +522,6 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
   return {
     db, member, members, updateRole, migrateMemberRoles, recordFeishuLogin,
     savedFeishuProfiles, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
-    addFeedback, listFeedback,
     drawers, update, updateDrawer, events, schedule, changeDuty, dutyOpenId, dutyAvatar, dutyDaysBetween, dutyDayDetails, updateInspection, queueNotifications, readyJobs, sent, retry
   }
 }

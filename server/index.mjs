@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { feishuClient } from './feishu.mjs'
 import { boundary, localClock, monday, addDays, validDay, weekday } from './calendar.mjs'
 import { readConfig } from './config.mjs'
-import { openStore, cabinetStates, drawerStates, roleLabels, editableRoles, feedbackLimit, problem } from './store.mjs'
+import { openStore, cabinetStates, drawerStates, roleLabels, editableRoles, problem } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
 import { fromCookie, webAuth, loginPage, demoLoginPage, redirect } from './web-auth.mjs'
 import { readRoster, writeRoster, mergeRosterProfiles } from './roster.mjs'
@@ -19,7 +19,8 @@ const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
 const config = readConfig()
 const { version: packageVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-const project = { ...config.project, version: config.project.version || packageVersion, feedbackLimit }
+const { feedbackContactOpenId, githubUrl, version } = config.project
+const project = { githubUrl, version: version || packageVersion, hasFeedbackContact: Boolean(feedbackContactOpenId) }
 const { dailyReminder, weeklyReport } = config.notifications
 const enabled = !demo && config.notifications.enabled && (dailyReminder.enabled || weeklyReport.enabled)
 const origin = demo ? '' : publicOrigin(process.env.PUBLIC_BASE_URL)
@@ -41,6 +42,9 @@ if (enabled && weeklyReport.enabled && !/^oc_[a-zA-Z0-9_-]+$/.test(notificationO
 const databaseFile = demo ? 'runtime/demo.sqlite' : process.env.DATABASE_FILE || 'runtime/cabinet.sqlite'
 let store
 let syncingMembers = false
+let cachedFeedbackContact
+let feedbackContactRefresh
+let feedbackContactRefreshAt = 0
 const roleStreams = new Map()
 const feishu = feishuClient(appId, appSecret)
 const auth = webAuth({
@@ -63,7 +67,7 @@ const webFiles = new Map([
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
   ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
-  ['/assets/ega-logo.png', ['image/png', '../assets/EGA_logo_dark.png']],
+  ['/assets/github_logo.svg', ['image/svg+xml', '../assets/github_logo.svg']],
   ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-200W.woff2']],
   ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W.woff2']],
   ['/assets/LXGW975HeiSC-500W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-500W.woff2']],
@@ -132,6 +136,33 @@ function getActor(req) {
 async function cacheAvatar(profile) {
   if (profile.avatarUrl && !store.hasSavedAvatar(profile.openId, profile.avatarUrl)) {
     profile.avatar = await feishu.downloadAvatar(profile.avatarUrl)
+  }
+}
+
+async function refreshFeedbackContact() {
+  try {
+    const [profile] = await feishu.memberProfiles([feedbackContactOpenId])
+    if (!profile) throw new Error('飞书未返回该联系人')
+    const avatar = await feishu.downloadAvatar(profile.avatarUrl)
+    cachedFeedbackContact = { name: profile.name, avatar: avatar ?? cachedFeedbackContact?.avatar }
+    feedbackContactRefreshAt = Date.now() + 60 * 60 * 1000
+  } catch (error) {
+    feedbackContactRefreshAt = Date.now() + 60 * 1000
+    console.warn('读取飞书反馈联系人失败', error.message)
+  }
+}
+
+async function feedbackContact() {
+  if (demo) return { name: demoRoster[0].name }
+  if (Date.now() >= feedbackContactRefreshAt) {
+    feedbackContactRefresh ??= refreshFeedbackContact().finally(() => { feedbackContactRefresh = undefined })
+    await feedbackContactRefresh
+  }
+  if (cachedFeedbackContact?.avatar) return cachedFeedbackContact
+  const member = store.member(feedbackContactOpenId)
+  return {
+    name: cachedFeedbackContact?.name || member?.name || '反馈联系人',
+    avatar: member?.avatarUrl ? store.memberAvatar(feedbackContactOpenId) : undefined
   }
 }
 
@@ -345,15 +376,16 @@ const server = createServer(async (req, res) => {
         })) : []
       })
     }
-    if (route === 'GET /api/user/feedback') {
-      if (actor.role !== 'admin') throw problem(403, '只有管理员可以查看反馈')
-      return json(res, 200, store.listFeedback(historyCursor(url.searchParams)))
+    if (route === 'GET /api/user/feedback-contact') {
+      if (!feedbackContactOpenId) return json(res, 200, { contact: null })
+      const { name, avatar } = await feedbackContact()
+      return json(res, 200, { contact: { name, avatarUrl: avatar ? '/api/user/feedback-contact/avatar' : '' } })
     }
-    if (route === 'POST /api/user/feedback') {
-      const data = await body(req)
-      const current = getActor(req)
-      const id = store.addFeedback(data, current, new Date())
-      return json(res, 200, { ok: true, id })
+    if (route === 'GET /api/user/feedback-contact/avatar') {
+      if (!feedbackContactOpenId) throw problem(404, '头像不存在')
+      const { avatar } = await feedbackContact()
+      if (!avatar) throw problem(404, '头像不存在')
+      return res.writeHead(200, { 'Content-Type': avatar.type }).end(avatar.data)
     }
     if (route === 'GET /api/user/role-events') return streamRole(req, res, actor)
     if (route === 'POST /api/user/role') {

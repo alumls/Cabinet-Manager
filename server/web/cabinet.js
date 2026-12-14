@@ -12,8 +12,7 @@ const tabs = [
 const settingsSections = [
   { id: 'account', label: '账号' },
   { id: 'members', label: '成员权限', requiresManagement: true },
-  { id: 'about', label: '关于' },
-  { id: 'feedback', label: '反馈后台', requiresAdmin: true }
+  { id: 'about', label: '关于' }
 ]
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const calendarWeekdays = ['一', '二', '三', '四', '五', '六', '日']
@@ -23,9 +22,9 @@ function shortDate(day) {
   return day.slice(5).replace('-', '.')
 }
 
-function formattedTime(iso, includeYear = false) {
+function formattedTime(iso) {
   const china = new Date(new Date(iso).getTime() + 8 * 3600 * 1000).toISOString()
-  return china.slice(includeYear ? 0 : 5, 16).replace('T', ' ')
+  return china.slice(5, 16).replace('T', ' ')
 }
 
 function dutyStatus(day, now) {
@@ -124,11 +123,7 @@ mountCabinet({
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
     loading: true, ready: false, error: '', query: '', filter: '全部',
     userPage: false, canWrite: false, profile: null, members: [], roleBusy: false, roleStatus: '', roleMessage: '',
-    settingsSection: 'account', memberQuery: '', filteredMembers: [],
-    project: null, showFeedbackForm: false, feedbackText: '', feedbackRequestId: '', feedbackSaving: false, feedbackSubmitError: '',
-    canViewFeedback: false, feedbackItems: [], feedbackNext: null, feedbackLoading: false, feedbackListError: '',
-    get feedbackSubmitDisabled() { return this.feedbackSaving || !this.feedbackText.trim() },
-    get feedbackEmpty() { return !this.feedbackLoading && !this.feedbackListError && this.feedbackItems.length === 0 },
+    settingsSection: 'account', memberQuery: '', filteredMembers: [], project: null, feedbackContact: null,
     rows: [], previewRows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
@@ -192,12 +187,10 @@ mountCabinet({
 
   setProfile({ profile, demoAccounts }) {
     const canWrite = profile?.canWrite ?? false
-    const canViewFeedback = profile?.role === 'admin'
     this.setData({
       profile: profile ? { ...profile, initial: Array.from(profile.name)[0] } : null,
-      canWrite, canViewFeedback, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length),
-      ...(!canWrite ? { showEdit: false, showInspection: false } : {}),
-      ...(!canViewFeedback ? { feedbackItems: [], feedbackNext: null, feedbackLoading: false, feedbackListError: '' } : {})
+      canWrite, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length),
+      ...(!canWrite ? { showEdit: false, showInspection: false } : {})
     })
     if (!profile?.canManage && this.data.dutyEditing) this.setDutyEditing(false)
   },
@@ -222,7 +215,6 @@ mountCabinet({
     try {
       const result = await this.api('/api/user')
       this.setProfile(result)
-      this.openSettingsSection(this.data.settingsSection)
       this.allowedRoles = result.allowedRoles
       const previous = new Map(keepDrafts ? this.data.members.map(member => [member.openId, member]) : [])
       const members = result.members.map(member => {
@@ -235,6 +227,7 @@ mountCabinet({
       })
       this.setMemberList(members)
       this.setData({ ready: true, userOpenId: result.openId || '—', project: result.project })
+      this.openSettingsSection(this.data.settingsSection)
     } catch (error) {
       this.setData({ error: error.message })
     } finally {
@@ -275,74 +268,34 @@ mountCabinet({
   },
 
   openSettingsSection(section) {
-    const sections = settingsSections.filter(item =>
-      (!item.requiresManagement || this.data.profile?.canManage) && (!item.requiresAdmin || this.data.canViewFeedback)
-    )
+    const sections = settingsSections.filter(item => !item.requiresManagement || this.data.profile?.canManage)
     const active = sections.some(item => item.id === section) ? section : 'account'
     this.setData({
       settingsSection: active,
       settingsOptions: sections.map(item => ({ ...item, active: item.id === active })),
       showAccountSettings: active === 'account',
       showMemberSettings: active === 'members',
-      showAboutSettings: active === 'about',
-      showFeedbackSettings: active === 'feedback'
+      showAboutSettings: active === 'about'
     })
-    if (active === 'feedback') void this.loadFeedback()
+    if (active === 'about' && this.data.project?.hasFeedbackContact) void this.loadFeedbackContact()
   },
 
-  openFeedbackForm() {
-    this.setData({ showFeedbackForm: true, feedbackText: '', feedbackRequestId: '', feedbackSubmitError: '' })
-  },
-
-  closeFeedbackForm() {
-    if (!this.data.feedbackSaving) this.setData({ showFeedbackForm: false, feedbackSubmitError: '' })
-  },
-
-  setFeedbackText(event) {
-    const feedbackText = event.detail.value
-    const feedbackRequestId = feedbackText.trim() === this.data.feedbackText.trim() ? this.data.feedbackRequestId : ''
-    this.setData({ feedbackText, feedbackRequestId })
-  },
-
-  async submitFeedback() {
-    if (!this.data.showFeedbackForm || this.data.feedbackSubmitDisabled) return
-    const message = this.data.feedbackText.trim()
-    this.setData({ feedbackSaving: true, feedbackSubmitError: '' })
+  async loadFeedbackContact() {
+    if (this.loadingFeedbackContact) return
+    this.loadingFeedbackContact = true
     try {
-      const requestId = this.data.feedbackRequestId || crypto.randomUUID()
-      this.setData({ feedbackRequestId: requestId })
-      await this.api('/api/user/feedback', { requestId, message })
-      this.setData({ showFeedbackForm: false, feedbackText: '', feedbackRequestId: '' })
-      showToast('反馈已提交')
-    } catch (error) {
-      this.setData({ feedbackSubmitError: error.message })
+      const { contact } = await this.api('/api/user/feedback-contact')
+      this.setData({ feedbackContact: contact ? { ...contact, initial: Array.from(contact.name)[0] } : null })
+    } catch {
+      if (!this.data.feedbackContact) this.setData({ feedbackContact: { name: '反馈联系人', initial: '反' } })
     } finally {
-      this.setData({ feedbackSaving: false })
+      this.loadingFeedbackContact = false
     }
   },
 
-  refreshFeedback() { return this.loadFeedback() },
-
-  moreFeedback() {
-    if (!this.data.feedbackLoading && this.data.feedbackNext) return this.loadFeedback(this.data.feedbackNext)
-  },
-
-  async loadFeedback(before) {
-    if (!this.data.canViewFeedback) return
-    const request = this.feedbackRequest = (this.feedbackRequest ?? 0) + 1
-    this.setData({ feedbackLoading: true, feedbackListError: '' })
-    const query = before ? '?before=' + encodeURIComponent(before) : ''
-    try {
-      const { items, next } = await this.api('/api/user/feedback' + query)
-      if (request !== this.feedbackRequest || !this.data.canViewFeedback) return
-      const page = items.map(item => ({ ...item, time: formattedTime(item.at, true) }))
-      this.setData({ feedbackItems: before ? [...this.data.feedbackItems, ...page] : page, feedbackNext: next })
-    } catch (error) {
-      if (request === this.feedbackRequest && this.data.canViewFeedback) {
-        this.setData({ feedbackListError: error.message })
-      }
-    } finally {
-      if (request === this.feedbackRequest) this.setData({ feedbackLoading: false })
+  hideFeedbackContactAvatar() {
+    if (this.data.feedbackContact?.avatarUrl) {
+      this.setData({ feedbackContact: { ...this.data.feedbackContact, avatarUrl: '' } })
     }
   },
 

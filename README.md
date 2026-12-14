@@ -101,7 +101,8 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 | 配置项 | 用途 |
 | --- | --- |
 | `project.version` | 「设置 → 关于」显示的版本。留空时读取 `package.json` 的版本。 |
-| `project.githubUrl` | 「设置 → 关于」中 GitHub 仓库按钮指向的 HTTPS 地址。 |
+| `project.githubUrl` | 「设置 → 关于」中 GitHub 仓库按钮指向的 HTTPS 地址，默认使用 `alumls/Cabinet-Manager`。 |
+| `project.feedbackContactOpenId` | 「设置 → 关于」的飞书反馈联系人 Open ID。应用从通讯录查询姓名和头像，留空时隐藏这行提示。 |
 | `registration.defaultRole` | 没有配置部门规则，或者部门已核实且没有匹配规则时的初始权限。 |
 | `registration.departmentRoles` | 按数组顺序匹配。每条规则填写 `departmentId` 及 `role`，缺少 ID 的规则会被跳过。初始权限可填 `read`、`write`、`maintenance`。 |
 | `dutySchedule.enabled` | 是否自动生成值日安排。关闭后仍可查看已经生成的排班。 |
@@ -112,9 +113,9 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 
 缺少 `config.json` 或其中的通知字段时，服务会使用旧的 `.env` 通知配置作为缺省值。`chatId` 留空时会读取 `FEISHU_CHAT_ID`。应用凭证和公网地址保存在 `.env`。
 
-「设置 → 关于」显示 `config.json` 中配置的应用版本和 GitHub 仓库入口，修改配置后重启服务即可生效。登录成员可在这里提交反馈，反馈保存在库存使用的本地 SQLite 数据库。管理员可在「设置 → 反馈后台」查看内容、提交人和时间。
+「设置 → 关于」显示 `config.json` 中配置的应用版本和 GitHub 仓库入口，修改配置后重启服务即可生效。
 
-部署时保留根目录的 `assets/`。其中 `EGA_logo_dark.png` 用于关于页，`fonts/` 包含网页使用的 WOFF2 字体和许可文件。浏览器从螺丝柜服务加载字体，用户无需在设备上安装字体。
+部署时保留根目录的 `assets/`。其中 `github_logo.svg` 用于「关于」页的仓库链接，`fonts/` 包含网页使用的 WOFF2 字体和许可文件。浏览器从螺丝柜服务加载字体，用户无需在设备上安装字体。
 
 ### 5. 验证通知、生成二维码
 
