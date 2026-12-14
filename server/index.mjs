@@ -63,13 +63,13 @@ const webFiles = new Map([
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
   ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
-  ['/assets/ega-logo.png', ['image/png', '../EGA_logo_dark.png']],
-  ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-200W.woff2']],
-  ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-400W.woff2']],
-  ['/assets/LXGW975HeiSC-500W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-500W.woff2']],
-  ['/assets/LXGW975HeiSC-200W-extended.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-200W-extended.woff2']],
-  ['/assets/LXGW975HeiSC-400W-extended.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-400W-extended.woff2']],
-  ['/assets/LXGW975HeiSC-500W-extended.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-500W-extended.woff2']]
+  ['/assets/ega-logo.png', ['image/png', '../assets/EGA_logo_dark.png']],
+  ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-200W.woff2']],
+  ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W.woff2']],
+  ['/assets/LXGW975HeiSC-500W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-500W.woff2']],
+  ['/assets/LXGW975HeiSC-200W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-200W-extended.woff2']],
+  ['/assets/LXGW975HeiSC-400W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W-extended.woff2']],
+  ['/assets/LXGW975HeiSC-500W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-500W-extended.woff2']]
 ])
 
 async function body(req) {

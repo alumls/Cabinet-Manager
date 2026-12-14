@@ -114,6 +114,8 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 
 「设置 → 关于」显示 `config.json` 中配置的应用版本和 GitHub 仓库入口，修改配置后重启服务即可生效。登录成员可在这里提交反馈，反馈保存在库存使用的本地 SQLite 数据库。管理员可在「设置 → 反馈后台」查看内容、提交人和时间。
 
+部署时保留根目录的 `assets/`。其中 `EGA_logo_dark.png` 用于关于页，`fonts/` 包含网页使用的 WOFF2 字体和许可文件。浏览器从螺丝柜服务加载字体，用户无需在设备上安装字体。
+
 ### 5. 验证通知、生成二维码
 
 把应用机器人加入机械组群，确认它能发言。获取群聊的 `oc_…` ID，填入 `config.json` 的 `notifications.chatId`。确认名单、群聊和公网入口无误，再将 `notifications.enabled` 设为 `true` 并重启。若已到当天的发送时间，服务可能立即补发通知。先验证一条值日私信和一条群消息，并打开消息中的入口链接。[群聊 ID 获取方式](https://open.feishu.cn/document/server-docs/group/chat/intro)
