@@ -100,6 +100,8 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 
 | 配置项 | 用途 |
 | --- | --- |
+| `project.version` | 「设置 → 关于」显示的版本。留空时读取 `package.json` 的版本。 |
+| `project.githubUrl` | 「设置 → 关于」中 GitHub 仓库按钮指向的 HTTPS 地址。 |
 | `registration.defaultRole` | 没有配置部门规则，或者部门已核实且没有匹配规则时的初始权限。 |
 | `registration.departmentRoles` | 按数组顺序匹配。每条规则填写 `departmentId` 及 `role`，缺少 ID 的规则会被跳过。初始权限可填 `read`、`write`、`maintenance`。 |
 | `dutySchedule.enabled` | 是否自动生成值日安排。关闭后仍可查看已经生成的排班。 |
@@ -109,6 +111,8 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 | `notifications.weeklyReport` | 周报开关、发送星期 `weekday`、时间 `time`、是否附下周排班 `includeNextWeekDuty`、展开的变更条数 `maxChangeEntries`。 |
 
 缺少 `config.json` 或其中的通知字段时，服务会使用旧的 `.env` 通知配置作为缺省值。`chatId` 留空时会读取 `FEISHU_CHAT_ID`。应用凭证和公网地址保存在 `.env`。
+
+「设置 → 关于」显示 `config.json` 中配置的应用版本和 GitHub 仓库入口，修改配置后重启服务即可生效。登录成员可在这里提交反馈，反馈保存在库存使用的本地 SQLite 数据库。管理员可在「设置 → 反馈后台」查看内容、提交人和时间。
 
 ### 5. 验证通知、生成二维码
 

@@ -47,6 +47,12 @@ export function readConfig(filename = 'config.json', env = process.env) {
   try { parsed = JSON.parse(source) } catch { throw new Error('config.json 不是有效的 JSON') }
   const config = section(parsed, '根配置')
 
+  const project = section(config.project, 'project')
+  const version = string(project.version, 'project.version')
+  const githubUrl = string(project.githubUrl, 'project.githubUrl')
+  requireValue(!githubUrl || /^https:\/\/github\.com\/[a-z0-9-]+\/[a-z0-9_.-]+\/?$/i.test(githubUrl),
+    'project.githubUrl', '必须是 GitHub 仓库的 HTTPS 地址')
+
   const registration = section(config.registration, 'registration')
   const rules = registration.departmentRoles === undefined
     ? [{ departmentId: env.FEISHU_MECHANICAL_DEPARTMENT_ID, role: 'write' }]
@@ -76,6 +82,7 @@ export function readConfig(filename = 'config.json', env = process.env) {
     'notifications.weeklyReport.maxChangeEntries', '必须是非负整数')
 
   return {
+    project: { version, githubUrl },
     registration: { defaultRole: role(registration.defaultRole === undefined ? 'read' : registration.defaultRole, 'registration.defaultRole'), departmentRoles },
     dutySchedule: { enabled: boolean(dutySchedule.enabled, true, 'dutySchedule.enabled'), weekdays },
     notifications: {

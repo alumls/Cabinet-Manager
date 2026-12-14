@@ -2,8 +2,7 @@
 .env.example
 roster.json
 runtime/
+design/
 __pycache__/
 config.json
 
-螺丝柜.jpg
-螺丝柜安排.xlsx

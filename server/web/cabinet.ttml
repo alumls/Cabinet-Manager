@@ -89,6 +89,43 @@
             </view>
           </view>
         </section>
+
+        <section tt:if="{{showAboutSettings}}" class="card settings-panel" aria-labelledby="about-title">
+          <h2 id="about-title" class="section-title settings-panel-title">关于</h2>
+          <view class="about-readme">
+            <view class="about-readme-heading">
+              <h3>螺丝柜管理</h3>
+              <text class="badge numeric" aria-label="版本 {{project.version}}">{{project.version}}</text>
+            </view>
+            <p>查找螺丝规格、更新库存状态，并查看值日排班和巡检记录。</p>
+            <view class="about-actions">
+              <a tt:if="{{project.githubUrl}}" href="{{project.githubUrl}}" target="_blank" rel="noopener noreferrer" class="secondary">GitHub 仓库</a>
+              <button type="button" class="secondary" bindtap="openFeedbackForm" aria-label="提交反馈">提交反馈</button>
+              <text tt:if="{{!project.githubUrl}}" class="muted-copy">GitHub 仓库未配置</text>
+            </view>
+          </view>
+          <view class="about-logo">
+            <image src="/assets/ega-logo.png" alt="星云 EGA"></image>
+          </view>
+        </section>
+
+        <section tt:if="{{showFeedbackSettings}}" class="card settings-panel feedback-panel" aria-labelledby="feedback-list-title">
+          <view class="settings-panel-title member-heading">
+            <h2 id="feedback-list-title" class="section-title">反馈后台</h2>
+            <button type="button" class="secondary" bindtap="refreshFeedback" disabled="{{feedbackLoading}}">刷新</button>
+          </view>
+          <text tt:if="{{feedbackLoading}}" class="muted-copy" role="status">正在读取反馈…</text>
+          <text tt:if="{{feedbackListError}}" class="error-text" role="alert">{{feedbackListError}}</text>
+          <text tt:if="{{feedbackEmpty}}" class="empty">暂无反馈。</text>
+          <view tt:for="{{feedbackItems}}" tt:key="id" class="feedback-row">
+            <view class="feedback-meta">
+              <text class="part-title">{{item.author}}</text>
+              <time class="section-date numeric" datetime="{{item.at}}">{{item.time}}</time>
+            </view>
+            <p class="feedback-message">{{item.message}}</p>
+          </view>
+          <button tt:if="{{feedbackNext}}" type="button" class="secondary full" bindtap="moreFeedback" disabled="{{feedbackLoading}}">查看更多</button>
+        </section>
       </view>
     </view>
 
@@ -357,6 +394,24 @@
       <view class="panel-actions">
         <button class="secondary" bindtap="closeEditor" disabled="{{saving}}">取消</button>
         <button class="primary" bindtap="saveInventoryStatus" disabled="{{inventorySaveDisabled}}">保存库存状态</button>
+      </view>
+    </view>
+  </scroll-view>
+</view>
+
+<view tt:if="{{showFeedbackForm}}" class="overlay above" bindtap="closeFeedbackForm">
+  <scroll-view scroll-y="true" class="panel form-panel" role="dialog" aria-modal="true" aria-labelledby="feedback-title" catchtap="noop">
+    <view class="panel-inner">
+      <view class="section-heading">
+        <view><h2 id="feedback-title" class="section-title">提交反馈</h2><text class="section-caption">仅管理员可查看</text></view>
+        <button class="close" bindtap="closeFeedbackForm" aria-label="关闭反馈">×</button>
+      </view>
+      <label class="field-label" for="feedback-message">反馈内容</label>
+      <textarea id="feedback-message" class="textarea" value="{{feedbackText}}" bindinput="setFeedbackText" placeholder="描述遇到的问题或建议" maxlength="{{project.feedbackLimit}}" aria-label="反馈内容" disabled="{{feedbackSaving}}"></textarea>
+      <text tt:if="{{feedbackSubmitError}}" class="error-text" role="alert">{{feedbackSubmitError}}</text>
+      <view class="panel-actions">
+        <button class="secondary" bindtap="closeFeedbackForm" disabled="{{feedbackSaving}}">取消</button>
+        <button class="primary" bindtap="submitFeedback" disabled="{{feedbackSubmitDisabled}}">提交反馈</button>
       </view>
     </view>
   </scroll-view>

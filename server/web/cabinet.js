@@ -11,7 +11,9 @@ const tabs = [
 ]
 const settingsSections = [
   { id: 'account', label: '账号' },
-  { id: 'members', label: '成员权限', requiresManagement: true }
+  { id: 'members', label: '成员权限', requiresManagement: true },
+  { id: 'about', label: '关于' },
+  { id: 'feedback', label: '反馈后台', requiresAdmin: true }
 ]
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const calendarWeekdays = ['一', '二', '三', '四', '五', '六', '日']
@@ -21,9 +23,9 @@ function shortDate(day) {
   return day.slice(5).replace('-', '.')
 }
 
-function formattedTime(iso) {
+function formattedTime(iso, includeYear = false) {
   const china = new Date(new Date(iso).getTime() + 8 * 3600 * 1000).toISOString()
-  return china.slice(5, 16).replace('T', ' ')
+  return china.slice(includeYear ? 0 : 5, 16).replace('T', ' ')
 }
 
 function dutyStatus(day, now) {
@@ -123,6 +125,10 @@ mountCabinet({
     loading: true, ready: false, error: '', query: '', filter: '全部',
     userPage: false, canWrite: false, profile: null, members: [], roleBusy: false, roleStatus: '', roleMessage: '',
     settingsSection: 'account', memberQuery: '', filteredMembers: [],
+    project: null, showFeedbackForm: false, feedbackText: '', feedbackRequestId: '', feedbackSaving: false, feedbackSubmitError: '',
+    canViewFeedback: false, feedbackItems: [], feedbackNext: null, feedbackLoading: false, feedbackListError: '',
+    get feedbackSubmitDisabled() { return this.feedbackSaving || !this.feedbackText.trim() },
+    get feedbackEmpty() { return !this.feedbackLoading && !this.feedbackListError && this.feedbackItems.length === 0 },
     rows: [], previewRows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
@@ -186,10 +192,12 @@ mountCabinet({
 
   setProfile({ profile, demoAccounts }) {
     const canWrite = profile?.canWrite ?? false
+    const canViewFeedback = profile?.role === 'admin'
     this.setData({
       profile: profile ? { ...profile, initial: Array.from(profile.name)[0] } : null,
-      canWrite, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length),
-      ...(!canWrite ? { showEdit: false, showInspection: false } : {})
+      canWrite, canViewFeedback, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length),
+      ...(!canWrite ? { showEdit: false, showInspection: false } : {}),
+      ...(!canViewFeedback ? { feedbackItems: [], feedbackNext: null, feedbackLoading: false, feedbackListError: '' } : {})
     })
     if (!profile?.canManage && this.data.dutyEditing) this.setDutyEditing(false)
   },
@@ -226,7 +234,7 @@ mountCabinet({
         }
       })
       this.setMemberList(members)
-      this.setData({ ready: true, userOpenId: result.openId || '—' })
+      this.setData({ ready: true, userOpenId: result.openId || '—', project: result.project })
     } catch (error) {
       this.setData({ error: error.message })
     } finally {
@@ -267,14 +275,75 @@ mountCabinet({
   },
 
   openSettingsSection(section) {
-    const sections = settingsSections.filter(item => !item.requiresManagement || this.data.profile?.canManage)
+    const sections = settingsSections.filter(item =>
+      (!item.requiresManagement || this.data.profile?.canManage) && (!item.requiresAdmin || this.data.canViewFeedback)
+    )
     const active = sections.some(item => item.id === section) ? section : 'account'
     this.setData({
       settingsSection: active,
       settingsOptions: sections.map(item => ({ ...item, active: item.id === active })),
       showAccountSettings: active === 'account',
-      showMemberSettings: active === 'members'
+      showMemberSettings: active === 'members',
+      showAboutSettings: active === 'about',
+      showFeedbackSettings: active === 'feedback'
     })
+    if (active === 'feedback') void this.loadFeedback()
+  },
+
+  openFeedbackForm() {
+    this.setData({ showFeedbackForm: true, feedbackText: '', feedbackRequestId: '', feedbackSubmitError: '' })
+  },
+
+  closeFeedbackForm() {
+    if (!this.data.feedbackSaving) this.setData({ showFeedbackForm: false, feedbackSubmitError: '' })
+  },
+
+  setFeedbackText(event) {
+    const feedbackText = event.detail.value
+    const feedbackRequestId = feedbackText.trim() === this.data.feedbackText.trim() ? this.data.feedbackRequestId : ''
+    this.setData({ feedbackText, feedbackRequestId })
+  },
+
+  async submitFeedback() {
+    if (!this.data.showFeedbackForm || this.data.feedbackSubmitDisabled) return
+    const message = this.data.feedbackText.trim()
+    this.setData({ feedbackSaving: true, feedbackSubmitError: '' })
+    try {
+      const requestId = this.data.feedbackRequestId || crypto.randomUUID()
+      this.setData({ feedbackRequestId: requestId })
+      await this.api('/api/user/feedback', { requestId, message })
+      this.setData({ showFeedbackForm: false, feedbackText: '', feedbackRequestId: '' })
+      showToast('反馈已提交')
+    } catch (error) {
+      this.setData({ feedbackSubmitError: error.message })
+    } finally {
+      this.setData({ feedbackSaving: false })
+    }
+  },
+
+  refreshFeedback() { return this.loadFeedback() },
+
+  moreFeedback() {
+    if (!this.data.feedbackLoading && this.data.feedbackNext) return this.loadFeedback(this.data.feedbackNext)
+  },
+
+  async loadFeedback(before) {
+    if (!this.data.canViewFeedback) return
+    const request = this.feedbackRequest = (this.feedbackRequest ?? 0) + 1
+    this.setData({ feedbackLoading: true, feedbackListError: '' })
+    const query = before ? '?before=' + encodeURIComponent(before) : ''
+    try {
+      const { items, next } = await this.api('/api/user/feedback' + query)
+      if (request !== this.feedbackRequest || !this.data.canViewFeedback) return
+      const page = items.map(item => ({ ...item, time: formattedTime(item.at, true) }))
+      this.setData({ feedbackItems: before ? [...this.data.feedbackItems, ...page] : page, feedbackNext: next })
+    } catch (error) {
+      if (request === this.feedbackRequest && this.data.canViewFeedback) {
+        this.setData({ feedbackListError: error.message })
+      }
+    } finally {
+      if (request === this.feedbackRequest) this.setData({ feedbackLoading: false })
+    }
   },
 
   setMemberList(members, memberQuery = this.data.memberQuery) {

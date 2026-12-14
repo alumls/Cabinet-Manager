@@ -529,6 +529,18 @@ body:has(.overlay) { overflow: hidden; }
 .settings-field > * { min-width: 0; justify-self: start; }
 .settings-field + .settings-field, .settings-actions { border-top: 1px solid var(--hairline); }
 .settings-actions { padding-top: 16px; }
+.about-readme { padding-top: 18px; }
+.about-readme-heading, .about-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.about-readme-heading { padding-bottom: 12px; border-bottom: 1px solid var(--hairline); }
+.about-readme-heading h3 { margin: 0; font-size: 28px; font-weight: 500; line-height: 36px; }
+.about-readme p { margin: 14px 0; color: var(--body); }
+.about-logo { position: relative; width: 50%; aspect-ratio: 1.8; margin: 24px auto 0; overflow: hidden; }
+.about-logo img { position: absolute; top: 50%; left: 50%; width: 140%; height: auto; transform: translate(-50%, -50%); }
+.feedback-panel .full { margin-top: 12px; }
+.feedback-row { padding: 12px 0; overflow-wrap: anywhere; }
+.feedback-row + .feedback-row { border-top: 1px solid var(--hairline); }
+.feedback-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.feedback-message { margin: 4px 0 0; color: var(--body); white-space: pre-wrap; }
 .member-heading, .member-row, .member-profile, .member-controls, .demo-account { display: flex; align-items: center; gap: 8px; }
 .member-heading, .member-row { justify-content: space-between; }
 .member-search-toolbar { display: flex; align-items: center; gap: 12px; margin: 12px 0 6px; }

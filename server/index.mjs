@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { feishuClient } from './feishu.mjs'
 import { boundary, localClock, monday, addDays, validDay, weekday } from './calendar.mjs'
 import { readConfig } from './config.mjs'
-import { openStore, cabinetStates, drawerStates, roleLabels, editableRoles, problem } from './store.mjs'
+import { openStore, cabinetStates, drawerStates, roleLabels, editableRoles, feedbackLimit, problem } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
 import { fromCookie, webAuth, loginPage, demoLoginPage, redirect } from './web-auth.mjs'
 import { readRoster, writeRoster, mergeRosterProfiles } from './roster.mjs'
@@ -18,6 +18,8 @@ const rosterFile = process.env.ROSTER_FILE || 'roster.json'
 const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
 const config = readConfig()
+const { version: packageVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const project = { ...config.project, version: config.project.version || packageVersion, feedbackLimit }
 const { dailyReminder, weeklyReport } = config.notifications
 const enabled = !demo && config.notifications.enabled && (dailyReminder.enabled || weeklyReport.enabled)
 const origin = demo ? '' : publicOrigin(process.env.PUBLIC_BASE_URL)
@@ -61,6 +63,7 @@ const webFiles = new Map([
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
   ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
+  ['/assets/ega-logo.png', ['image/png', '../EGA_logo_dark.png']],
   ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-200W.woff2']],
   ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-400W.woff2']],
   ['/assets/LXGW975HeiSC-500W.woff2', ['font/woff2', './web/fonts/LXGW975HeiSC-500W.woff2']],
@@ -334,12 +337,23 @@ const server = createServer(async (req, res) => {
       const allowed = editableRoles(actor.role)
       return json(res, 200, {
         ...profileData(actor),
+        project,
         openId: actor.openId,
         allowedRoles: allowed.map(value => ({ value, label: roleLabels[value] })),
         members: allowed.length ? store.members().map(person => ({
           ...person, roleLabel: roleLabels[person.role], editable: allowed.includes(person.role)
         })) : []
       })
+    }
+    if (route === 'GET /api/user/feedback') {
+      if (actor.role !== 'admin') throw problem(403, '只有管理员可以查看反馈')
+      return json(res, 200, store.listFeedback(historyCursor(url.searchParams)))
+    }
+    if (route === 'POST /api/user/feedback') {
+      const data = await body(req)
+      const current = getActor(req)
+      const id = store.addFeedback(data, current, new Date())
+      return json(res, 200, { ok: true, id })
     }
     if (route === 'GET /api/user/role-events') return streamRole(req, res, actor)
     if (route === 'POST /api/user/role') {
