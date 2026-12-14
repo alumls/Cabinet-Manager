@@ -32,3 +32,7 @@ export function boundary(date) {
   return new Date(date + 'T00:00:00+08:00').toISOString()
 }
 
+export function inspectionDeadline(day) {
+  return new Date(addDays(day, 1) + 'T04:00:00+08:00').toISOString()
+}
+

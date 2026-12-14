@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { feishuClient } from './feishu.mjs'
 import { boundary, localClock, monday, addDays, validDay, weekday } from './calendar.mjs'
 import { readConfig } from './config.mjs'
-import { openStore, cabinetStates, roleLabels, editableRoles, problem } from './store.mjs'
+import { openStore, cabinetStates, drawerStates, roleLabels, editableRoles, problem } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
 import { fromCookie, webAuth, loginPage, demoLoginPage, redirect } from './web-auth.mjs'
 import { readRoster, writeRoster, mergeRosterProfiles } from './roster.mjs'
@@ -274,10 +274,11 @@ const server = createServer(async (req, res) => {
 
     if (!url.pathname.startsWith('/api/')) throw problem(404, '页面不存在')
     const actor = getActor(req)
+    const lastDutyDay = addDays(monday(today), 13)
     if (route === 'GET /api/overview') {
       return json(res, 200, {
-        drawers: store.drawers(), duty: store.schedule(today, actor),
-        cabinetStates, demo, ...profileData(actor)
+        drawers: store.drawers(), duty: store.schedule(today, actor, now),
+        cabinetStates, drawerStates, demo, ...profileData(actor)
       })
     }
     if (route === 'GET /api/duty-avatar') {
@@ -287,7 +288,7 @@ const server = createServer(async (req, res) => {
     }
     if (route === 'GET /api/duty/avatar') {
       const day = url.searchParams.get('day')
-      if (!validDay(day) || day > addDays(monday(today), 13)) throw problem(404, '头像不存在')
+      if (!validDay(day) || day > lastDutyDay) throw problem(404, '头像不存在')
       const avatar = store.dutyAvatar(day, today)
       if (!avatar) throw problem(404, '头像不存在')
       return res.writeHead(200, { 'Content-Type': avatar.type }).end(avatar.data)
@@ -295,29 +296,30 @@ const server = createServer(async (req, res) => {
     if (route === 'GET /api/duty/history') {
       const month = url.searchParams.get('month') ?? today.slice(0, 7)
       const start = month + '-01'
-      if (!validDay(start) || start > today) throw problem(400, '请选择本月或更早的月份')
+      if (!validDay(start) || start > lastDutyDay) throw problem(400, '请选择排班范围内的月份')
       const nextMonth = new Date(start + 'T00:00:00Z')
       nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1)
       const monthEnd = nextMonth.toISOString().slice(0, 10)
       const firstVisible = monday(start)
       const visibleEnd = addDays(monday(addDays(monthEnd, -1)), 7)
-      const tomorrow = addDays(today, 1)
-      const end = visibleEnd < tomorrow ? visibleEnd : tomorrow
-      return json(res, 200, { today, days: store.dutyDaysBetween(firstVisible, end) })
+      const scheduleEnd = addDays(lastDutyDay, 1)
+      const end = visibleEnd < scheduleEnd ? visibleEnd : scheduleEnd
+      return json(res, 200, { today, lastDay: lastDutyDay, now: now.toISOString(), days: store.dutyDaysBetween(firstVisible, end, today) })
     }
     if (route === 'GET /api/duty/history/day') {
       const day = url.searchParams.get('day')
-      if (!validDay(day) || day > today) throw problem(400, '请选择今天或更早的日期')
-      return json(res, 200, { today, ...store.dutyDayDetails(day, historyCursor(url.searchParams)) })
+      if (!validDay(day) || day > lastDutyDay) throw problem(400, '请选择排班范围内的日期')
+      return json(res, 200, { today, now: now.toISOString(), ...store.dutyDayDetails(day, historyCursor(url.searchParams), today) })
     }
     if (route === 'POST /api/duty/assignment') {
       if (!editableRoles(actor.role).length) throw problem(403, '只有维护和管理员可以编辑排班')
       const data = await body(req)
       const current = getActor(req)
       if (!editableRoles(current.role).length) throw problem(403, '只有维护和管理员可以编辑排班')
-      const { date } = localClock(new Date())
+      const changeTime = new Date()
+      const { date } = localClock(changeTime)
       store.changeDuty(date, data)
-      return json(res, 200, { duty: store.schedule(date, current) })
+      return json(res, 200, { duty: store.schedule(date, current, changeTime) })
     }
     if (route === 'GET /api/member-avatar') {
       const openId = url.searchParams.get('openId')
@@ -370,6 +372,13 @@ const server = createServer(async (req, res) => {
         recent: lastWeek && before === undefined ? store.events({ limit: 5 }) : undefined
       })
     }
+    if (route === 'POST /api/drawer') {
+      requireWrite(actor)
+      const data = await body(req)
+      const current = getActor(req)
+      requireWrite(current)
+      return json(res, 200, store.updateDrawer(data, current, new Date()))
+    }
     if (route === 'POST /api/part') {
       requireWrite(actor)
       const data = await body(req)
@@ -382,9 +391,9 @@ const server = createServer(async (req, res) => {
       const data = await body(req)
       const current = getActor(req)
       requireWrite(current)
-      if (data.day !== today) throw problem(409, '已进入新的一天，请刷新后再提交巡检')
-      store.complete(today, data, current, now)
-      return json(res, 200, { duty: store.schedule(today, current) })
+      const submittedAt = new Date()
+      store.complete(data.day, data, current, submittedAt)
+      return json(res, 200, { duty: store.schedule(localClock(submittedAt).date, current, submittedAt) })
     }
     throw problem(404, '页面不存在')
   } catch (error) {

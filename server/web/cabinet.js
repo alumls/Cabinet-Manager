@@ -2,7 +2,7 @@ import { mountCabinet, showToast } from '/cabinet-view.js'
 
 const tone = {
   '充足': 'good', '告急': 'low', '无库存': 'out-of-stock',
-  '已下单': 'ordered', '待盘点': 'pending'
+  '已下单': 'ordered', '待盘点': 'pending', '正常': 'good', '螺丝混在一起了QAQ': 'out-of-stock'
 }
 const tabs = [
   { id: 'cabinet', label: '螺丝柜' },
@@ -26,10 +26,10 @@ function formattedTime(iso) {
   return china.slice(5, 16).replace('T', ' ')
 }
 
-function dutyStatus(day, today) {
+function dutyStatus(day, now) {
   if (!day.scheduled) return { type: 'unassigned', label: '—', css: 'duty-status unassigned' }
   if (day.completed) return { type: 'done', label: '已巡检', css: 'duty-status badge good' }
-  if (day.day < today) return { type: 'missed', label: '未巡检', css: 'duty-status badge out-of-stock' }
+  if (day.deadline <= now) return { type: 'missed', label: '未巡检', css: 'duty-status badge out-of-stock' }
   return { type: 'pending', label: '待巡检', css: 'duty-status badge pending' }
 }
 
@@ -43,7 +43,7 @@ function shiftMonth(month, offset) {
   return date.toISOString().slice(0, 7)
 }
 
-function dutyCalendar(month, entries, today, selected) {
+function dutyCalendar(month, entries, today, selected, lastDay, now) {
   const start = new Date(month + '-01T00:00:00Z')
   const next = new Date(shiftMonth(month, 1) + '-01T00:00:00Z')
   const offset = (start.getUTCDay() + 6) % 7
@@ -53,15 +53,15 @@ function dutyCalendar(month, entries, today, selected) {
     const date = new Date(start.getTime() + (index - offset) * dayMilliseconds)
     const day = date.toISOString().slice(0, 10)
     const entry = saved.get(day)
-    const future = day > today
-    const status = dutyStatus({ day, scheduled: Boolean(entry), completed: entry?.completed }, today)
+    const unavailable = day > lastDay
+    const status = dutyStatus({ ...entry, scheduled: Boolean(entry) }, now)
     const css = ['calendar-day']
     if (!day.startsWith(month)) css.push('outside-month')
     if (day === today) css.push('is-today')
     return {
-      day, number: date.getUTCDate(), future, selected: day === selected, css: css.join(' '),
-      label: future ? `${day} · 未来日期` : entry ? `${day} · ${status.label}` : day,
-      showDot: !future && (status.type === 'done' || status.type === 'missed'), dotClass: `calendar-dot ${status.type}`
+      day, number: date.getUTCDate(), unavailable, selected: day === selected, css: css.join(' '),
+      label: entry ? `${day} · ${status.label}` : day,
+      showDot: Boolean(entry), dotClass: `calendar-dot ${status.type}`
     }
   })
 }
@@ -72,7 +72,7 @@ function changeView(row) {
   const statusTone = tone[row.value] || ''
   return {
     id: row.id, date: formattedTime(row.at), actor: row.actor, note: row.note,
-    title: row.part ? row.part.drawerId + ' · ' + row.part.kind + ' ' + row.part.spec : row.part_id,
+    title: row.part ? row.part.drawerId + ' · ' + row.part.kind + ' ' + row.part.spec : `${row.part_id}·抽屉`,
     previous, current, detail: `${row.fieldName} · ${previous} → ${current}`,
     badgeClass: 'badge ' + statusTone, css: 'history-dot ' + statusTone
   }
@@ -92,8 +92,12 @@ function includesQuery(part, drawer, query) {
     normalize(drawer.id) === query
 }
 
-function statusOf(parts) {
-  return ['无库存', '告急', '已下单', '待盘点', '充足'].find(status => parts.some(part => part.cabinet === status))
+function statusOf(drawer) {
+  const states = [drawer.status, ...drawer.parts.map(part => part.cabinet)]
+  for (const color of ['out-of-stock', 'low', 'ordered', 'pending', 'good']) {
+    const status = states.find(state => tone[state] === color)
+    if (status) return status
+  }
 }
 
 function markOptions(options, selected) {
@@ -127,7 +131,9 @@ mountCabinet({
     dutyMonthLoading: false, dutyMonthError: '', dutyDayLoading: false, dutyDayError: '', dutyDay: null,
     dutyEditing: false, dutyEdit: null, dutyEditSaving: false, dutyEditError: '',
     get dutyEditSaveDisabled() { return this.dutyEditSaving || this.dutyEdit?.openId == null },
-    showDrawer: false, showEdit: false, showInspection: false, showPhoto: false,
+    showDrawer: false, showEdit: false, showInspection: false, inspectionActions: [], inspectionTarget: null,
+    inventoryEdit: null,
+    get inventorySaveDisabled() { return !this.canWrite || this.saving || this.inventoryEdit?.status == null },
     note: '', inspectionNote: '', submitError: '', saving: false
   },
 
@@ -306,6 +312,7 @@ mountCabinet({
       const result = await this.api('/api/overview')
       this.drawers = result.drawers
       this.cabinetStates = result.cabinetStates
+      this.drawerStates = result.drawerStates ?? []
       this.setProfile(result)
       this.setDuty(result.duty)
       this.renderCabinet()
@@ -336,12 +343,19 @@ mountCabinet({
   hideDutyAvatar() { this.setData({ dutyAvatarUrl: '' }) },
 
   setDuty(duty) {
-    const canInspect = this.data.canWrite && duty.today.mine && !duty.today.completed
+    const now = duty.now ?? new Date().toISOString()
+    this.dutyClockOffset = Date.parse(now) - Date.now()
+    clearTimeout(this.dutyRefreshTimer)
+    const refreshDelay = Date.parse(duty.refreshAt) - Date.parse(now)
+    if (refreshDelay > 0) this.dutyRefreshTimer = setTimeout(() => { void this.refresh() }, refreshDelay + 50)
+    const inspectionActions = this.data.canWrite ? (duty.inspections ?? []).map(inspection => ({
+      ...inspection, label: inspection.day === duty.today.day ? '提交今日巡检' : '提交昨日巡检'
+    })) : []
     const weekView = (title, week) => ({
       title,
       range: shortDate(week[0].day) + ' – ' + shortDate(week.at(-1).day),
       days: week.map(day => ({
-        ...day, initial: dutyInitial(day), status: dutyStatus(day, duty.today.day),
+        ...day, initial: dutyInitial(day), status: dutyStatus(day, now),
         canPick: this.data.dutyEditing && Boolean(day.edit)
       }))
     })
@@ -350,7 +364,7 @@ mountCabinet({
       avatarUrl: person.avatarUrl, roleLabel: person.roleLabel
     })), { value: '', label: '—' }]
     this.setData({
-      today: duty.today, canInspect,
+      today: duty.today, canInspect: inspectionActions.length > 0, inspectionActions, dutyLastDay: duty.lastDay ?? duty.next.at(-1).day,
       dutyAvatarUrl: this.data.today?.day === duty.today.day ? this.data.dutyAvatarUrl : '',
       dutyWeeks: [weekView('本周', duty.current), weekView('下周', duty.next)],
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
@@ -422,8 +436,8 @@ mountCabinet({
       if (day === duty.today.day) {
         this.setData({ dutyAvatarUrl: '' })
         if (!this.data.canSwitchDemo) void this.loadDutyAvatar(day)
-        this.reloadDutyHistory()
       }
+      this.refreshDutyCalendar(duty, day)
       showToast('值日排班已保存')
     } catch (error) {
       this.setData({ dutyEditError: error.message })
@@ -431,6 +445,20 @@ mountCabinet({
     } finally {
       this.setData({ dutyEditSaving: false })
     }
+  },
+
+  refreshDutyCalendar(duty, changedDay) {
+    const { dutyMonth, dutySelectedDay } = this.data
+    if (!dutyMonth) return
+    const schedule = [...duty.current, ...duty.next]
+    const updatedDays = new Set(schedule.map(day => day.day))
+    this.dutyMonthEntries = [
+      ...(this.dutyMonthEntries ?? []).filter(day => !updatedDays.has(day.day)),
+      ...schedule.filter(day => day.scheduled)
+    ]
+    this.drawDutyMonth(duty.today.day, duty.now)
+    void this.loadDutyMonth(dutyMonth)
+    if (dutySelectedDay >= changedDay) void this.loadDutyDay(dutySelectedDay)
   },
 
   reloadDutyHistory() {
@@ -452,14 +480,14 @@ mountCabinet({
   moveDutyMonth(event) {
     const month = shiftMonth(this.data.dutyMonth, Number(event.currentTarget.dataset.offset))
     const today = this.data.today.day
-    if (month <= today.slice(0, 7)) this.showDutyDate(month === today.slice(0, 7) ? today : `${month}-01`)
+    if (month <= this.data.dutyLastDay.slice(0, 7)) this.showDutyDate(month === today.slice(0, 7) ? today : `${month}-01`)
   },
 
   goToDutyToday() { this.showDutyDate(this.data.today.day, true) },
 
-  drawDutyMonth(today) {
-    const { dutyMonth, dutySelectedDay } = this.data
-    this.setData({ dutyCalendarDays: dutyCalendar(dutyMonth, this.dutyMonthEntries ?? [], today, dutySelectedDay) })
+  drawDutyMonth(today, now = new Date(Date.now() + this.dutyClockOffset).toISOString()) {
+    const { dutyMonth, dutySelectedDay, dutyLastDay } = this.data
+    this.setData({ dutyCalendarDays: dutyCalendar(dutyMonth, this.dutyMonthEntries ?? [], today, dutySelectedDay, dutyLastDay, now) })
   },
 
   async loadDutyMonth(month) {
@@ -469,14 +497,16 @@ mountCabinet({
     this.setData({
       dutyMonth: month, dutyYear: year, dutyMonthNumber: Number(number),
       dutyMonthLoading: true, dutyMonthError: '',
-      dutyNextMonthDisabled: month >= this.data.today.day.slice(0, 7)
+      dutyNextMonthDisabled: month >= this.data.dutyLastDay.slice(0, 7)
     })
     this.drawDutyMonth(this.data.today.day)
     try {
       const result = await this.api('/api/duty/history?month=' + encodeURIComponent(month))
       if (request !== this.dutyMonthRequest) return
       this.dutyMonthEntries = result.days
-      this.drawDutyMonth(result.today)
+      const lastDay = result.lastDay ?? this.data.dutyLastDay
+      this.setData({ dutyLastDay: lastDay, dutyNextMonthDisabled: month >= lastDay.slice(0, 7) })
+      this.drawDutyMonth(result.today, result.now)
     } catch (error) {
       if (request === this.dutyMonthRequest) this.setData({ dutyMonthError: error.message })
     } finally {
@@ -493,8 +523,8 @@ mountCabinet({
       const result = await this.api(url)
       if (request !== this.dutyDayRequest) return
       this.setData({ dutyDay: {
-        day, name: result.name || '—', initial: dutyInitial(result), avatarUrl: result.avatarUrl, status: dutyStatus(result, result.today),
-        time: result.completed ? formattedTime(result.completed).slice(-5) : '—', note: result.note || '—',
+        day, name: result.name || '—', initial: dutyInitial(result), avatarUrl: result.avatarUrl, status: dutyStatus(result, result.now),
+        time: result.completed ? formattedTime(result.completed) : '—', note: result.note || '—',
         changes: previous.concat(result.changes.map(changeView)), next: result.next
       } })
     } catch (error) {
@@ -527,7 +557,7 @@ mountCabinet({
         includesQuery(part, drawer, q) && (filter === '全部' || filter === part.cabinet))
       if (searching) matches.forEach(part =>
         result.push(Object.assign(partView(part), { drawerId: drawer.id })))
-      const status = statusOf(drawer.parts)
+      const status = statusOf(drawer)
       const kinds = [...new Set(drawer.parts.map(part => part.kind))]
       return {
         id: drawer.id, caption: kinds.join(' / ') || '未登记', status: status || '未登记',
@@ -576,10 +606,6 @@ mountCabinet({
     this.renderCabinet()
   },
 
-  openPhoto() { this.setData({ showPhoto: true }) },
-
-  closePhoto() { this.setData({ showPhoto: false }) },
-
   setFilter(event) {
     this.setData({ filter: event.currentTarget.dataset.value })
     this.renderCabinet()
@@ -595,50 +621,72 @@ mountCabinet({
     const layer = id.slice(1).padStart(2, '0')
     const parts = drawer.parts.map(partView)
     this.setData({
-      showDrawer: true, drawer: { id, parts, hasParts: parts.length > 0, position: `${id[0]} 列 · 第 ${layer} 层` }
+      showDrawer: true, drawer: {
+        id, parts, hasParts: parts.length > 0, position: `${id[0]} 列 · 第 ${layer} 层`,
+        hasDrawerStatus: this.drawerStates.length > 0,
+        statusLabel: drawer.status, statusTone: tone[drawer.status]
+      }
     })
   },
 
   closeDrawer() { this.setData({ showDrawer: false }) },
 
   openEditor(event) {
-    if (!this.data.canWrite) return
     const { drawer, id } = event.currentTarget.dataset
-    const part = this.drawers.find(item => item.id === drawer).parts.find(item => item.id === id)
+    this.editInventory(drawer, id)
+  },
+
+  editInventory(drawerId, partId) {
+    if (!this.data.canWrite) return
+    const drawer = this.drawers.find(item => item.id === drawerId)
+    const part = partId ? drawer?.parts.find(item => item.id === partId) : null
+    if (!drawer || (partId && !part)) return
+    const status = part ? part.cabinet : drawer.status
+    const states = part ? this.cabinetStates : this.drawerStates
+    if (!states.length) return
     this.setData({
-      showEdit: true, part: Object.assign({}, part, { drawerId: drawer }),
-      cabinetOptions: markOptions(this.cabinetStates, part.cabinet),
+      showEdit: true, inventoryEdit: {
+        drawerId, partId, status, states, version: part ? part.version : drawer.statusVersion,
+        title: part ? `${part.kind} ${part.spec}` : `${drawerId} 抽屉`,
+        caption: part ? `${drawerId} 抽屉 · 更新库存` : '更新库存',
+        fieldLabel: part ? '柜内状态' : '抽屉状态',
+        notePlaceholder: part ? '例如 已补充一袋（可选）' : '例如 已分拣螺丝（可选）'
+      },
+      inventoryOptions: markOptions(states, status),
       note: '', submitError: '', conflict: false
     })
   },
 
   closeEditor() {
-    if (!this.data.saving) this.setData({ showEdit: false, submitError: '' })
+    if (!this.data.saving) this.setData({ showEdit: false, inventoryEdit: null, submitError: '' })
   },
 
-  pickCabinet(event) {
+  pickInventoryStatus(event) {
     const value = event.currentTarget.dataset.value
+    const { inventoryEdit } = this.data
     this.setData({
-      part: Object.assign({}, this.data.part, { cabinet: value }),
-      cabinetOptions: markOptions(this.cabinetStates, value)
+      inventoryEdit: { ...inventoryEdit, status: value },
+      inventoryOptions: markOptions(inventoryEdit.states, value)
     })
   },
 
   setNote(event) { this.setData({ note: event.detail.value }) },
 
-  async savePart() {
-    if (this.data.saving) return
-    const { part, note } = this.data
+  async saveInventoryStatus() {
+    if (this.data.inventorySaveDisabled) return
+    const { inventoryEdit, note } = this.data
+    const { drawerId, partId, status, version } = inventoryEdit
     this.setData({ saving: true, submitError: '' })
     try {
-      const updated = await this.api('/api/part', {
-        id: part.id, cabinet: part.cabinet, version: part.version, note
-      })
-      const stored = this.drawers.find(item => item.id === part.drawerId).parts.find(item => item.id === part.id)
-      Object.assign(stored, updated)
+      const updated = partId
+        ? await this.api('/api/part', { id: partId, cabinet: status, version, note })
+        : await this.api('/api/drawer', { id: drawerId, status, statusVersion: version, note })
+      const drawer = this.drawers.find(item => item.id === drawerId)
+      const target = partId ? drawer.parts.find(item => item.id === partId) : drawer
+      Object.assign(target, updated)
       this.renderCabinet()
-      if (this.data.showDrawer) this.setDrawer(part.drawerId)
-      this.setData({ showEdit: false })
+      if (this.data.showDrawer && this.data.drawer.id === drawerId) this.setDrawer(drawerId)
+      this.setData({ showEdit: false, inventoryEdit: null })
       showToast('更新已保存')
       await this.loadHistory()
     } catch (error) {
@@ -648,33 +696,37 @@ mountCabinet({
     }
   },
 
-  async reloadPart() {
-    const { id, drawerId } = this.data.part
+  async reloadInventoryEdit() {
+    const edit = this.data.inventoryEdit
     await this.refresh()
     if (this.data.error) return
-    this.openEditor({ currentTarget: { dataset: { drawer: drawerId, id } } })
-    this.setData({ conflict: false })
+    if (this.data.showEdit && this.data.inventoryEdit === edit) this.editInventory(edit.drawerId, edit.partId)
   },
 
-  openInspection() {
-    if (!this.data.canInspect) return
-    this.setData({ showInspection: true, inspectionNote: '', submitError: '' })
+  openInspection(event) {
+    const { day } = event.currentTarget.dataset
+    const inspection = this.data.inspectionActions.find(item => item.day === day)
+    if (!inspection) return
+    this.setData({
+      showInspection: true, inspectionTarget: { ...inspection, deadlineLabel: formattedTime(inspection.deadline) },
+      inspectionNote: '', submitError: ''
+    })
   },
 
   closeInspection() {
-    if (!this.data.saving) this.setData({ showInspection: false, submitError: '' })
+    if (!this.data.saving) this.setData({ showInspection: false, inspectionTarget: null, submitError: '' })
   },
 
   setInspectionNote(event) { this.setData({ inspectionNote: event.detail.value }) },
 
   async saveInspection() {
-    if (this.data.saving) return
+    if (this.data.saving || !this.data.inspectionTarget) return
     this.setData({ saving: true, submitError: '' })
     try {
-      const result = await this.api('/api/inspection', { day: this.data.today.day, note: this.data.inspectionNote })
+      const result = await this.api('/api/inspection', { day: this.data.inspectionTarget.day, note: this.data.inspectionNote })
       this.setDuty(result.duty)
       if (this.data.showDuty) this.reloadDutyHistory()
-      this.setData({ showInspection: false })
+      this.setData({ showInspection: false, inspectionTarget: null })
       showToast('巡检已提交')
     } catch (error) {
       this.setData({ submitError: error.message })

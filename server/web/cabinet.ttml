@@ -90,7 +90,6 @@
             <text class="hero-kicker">CABINET MANAGEMENT</text>
             <h1 id="cabinet-title" class="hero-title">螺丝柜管理</h1>
             <p class="hero-detail">按规格搜索，或从柜面找到对应抽屉。</p>
-            <button class="secondary photo-button" aria-label="查看柜体实物图" bindtap="openPhoto">查看柜体实物图<text class="external-mark" aria-hidden="true">↗</text></button>
           </view>
           <view class="mini-map" aria-hidden="true">
             <view class="mini-map-heading"><text>CABINET MAP</text><text>5 × 15</text></view>
@@ -153,7 +152,9 @@
                   <block tt:if="{{today.scheduled}}"><text tt:if="{{today.completed}}" class="section-caption">已提交巡检</text><text tt:if="{{!today.completed}}" class="section-caption">待提交巡检</text></block>
                 </view>
               </view>
-              <button tt:if="{{canInspect}}" class="primary full" bindtap="openInspection">提交今日巡检</button>
+              <view tt:if="{{canInspect}}" class="duty-inspection-actions">
+                <button tt:for="{{inspectionActions}}" tt:key="day" class="primary full" data-day="{{item.day}}" bindtap="openInspection">{{item.label}}</button>
+              </view>
               <button tt:if="{{!canInspect}}" class="secondary full" data-tab="duty" bindtap="setTab">查看排班</button>
             </view>
 
@@ -196,7 +197,9 @@
               </tbody>
             </table>
           </view>
-          <button tt:if="{{canInspect}}" class="primary" bindtap="openInspection">提交今日巡检</button>
+          <view tt:if="{{canInspect}}" class="duty-inspection-actions">
+            <button tt:for="{{inspectionActions}}" tt:key="day" class="primary" data-day="{{item.day}}" bindtap="openInspection">{{item.label}}</button>
+          </view>
         </view>
 
         <section class="duty-history" aria-labelledby="duty-history-title">
@@ -213,7 +216,7 @@
               </view>
               <view class="duty-calendar">
                 <text tt:for="{{calendarWeekdays}}" class="calendar-weekday">{{item}}</text>
-                <button tt:for="{{dutyCalendarDays}}" tt:for-item="day" tt:key="day" class="{{day.css}}" aria-label="{{day.label}}" aria-pressed="{{day.selected}}" disabled="{{day.future}}" data-day="{{day.day}}" bindtap="selectDutyDate">
+                <button tt:for="{{dutyCalendarDays}}" tt:for-item="day" tt:key="day" class="{{day.css}}" aria-label="{{day.label}}" aria-pressed="{{day.selected}}" disabled="{{day.unavailable}}" data-day="{{day.day}}" bindtap="selectDutyDate">
                   <text class="numeric">{{day.number}}</text>
                   <text tt:if="{{day.showDot}}" class="{{day.dotClass}}" aria-hidden="true"></text>
                 </button>
@@ -221,8 +224,9 @@
               <text tt:if="{{dutyMonthLoading}}" class="muted-copy" role="status">正在读取日历…</text>
               <view tt:if="{{dutyMonthError}}" class="error-text" role="alert"><text>{{dutyMonthError}}</text><button class="bare" bindtap="reloadDutyHistory">重试</button></view>
               <view class="calendar-legend" aria-label="值班状态图例">
-                <text><text class="calendar-dot done" aria-hidden="true"></text>已值班</text>
-                <text><text class="calendar-dot missed" aria-hidden="true"></text>未值班</text>
+                <text><text class="calendar-dot done" aria-hidden="true"></text>已巡检</text>
+                <text><text class="calendar-dot pending" aria-hidden="true"></text>待巡检</text>
+                <text><text class="calendar-dot missed" aria-hidden="true"></text>已逾期</text>
               </view>
             </view>
 
@@ -260,7 +264,7 @@
       <section tt:if="{{showHistory}}" aria-labelledby="log-title">
         <view class="page-intro">
           <h1 id="log-title">变更日志</h1>
-          <p class="supporting-copy">按时间查看柜内库存状态的变化。</p>
+          <p class="supporting-copy">按时间查看抽屉和柜内库存状态的变化。</p>
         </view>
         <view class="card log">
           <view class="log-toolbar">
@@ -309,6 +313,10 @@
         <view><h2 id="drawer-title" class="section-title">{{drawer.id}} 抽屉</h2><text class="section-caption">{{drawer.position}}</text></view>
         <button class="close" bindtap="closeDrawer" aria-label="关闭抽屉">×</button>
       </view>
+      <button tt:if="{{drawer.hasDrawerStatus}}" class="part-row drawer-state-row" data-drawer="{{drawer.id}}" aria-label="抽屉状态 · {{drawer.statusLabel}}" bindtap="openEditor" disabled="{{!canWrite}}">
+        <view class="part-main"><text class="part-title">抽屉状态</text></view>
+        <text class="badge {{drawer.statusTone}}">{{drawer.statusLabel}}</text><text tt:if="{{canWrite}}" class="chevron">›</text>
+      </button>
       <view class="list-heading"><text>规格</text><text class="list-count">{{drawer.parts.length}} 种</text></view>
       <text tt:if="{{!drawer.hasParts}}" class="empty">表格未在此位置登记螺丝规格。</text>
       <button tt:for="{{drawer.parts}}" tt:key="id" class="part-row" data-id="{{item.id}}" data-drawer="{{drawer.id}}" bindtap="openEditor" disabled="{{!canWrite}}">
@@ -323,20 +331,20 @@
   <scroll-view scroll-y="true" class="panel form-panel" role="dialog" aria-modal="true" aria-labelledby="edit-title" catchtap="noop">
     <view class="panel-inner">
       <view class="section-heading">
-        <view><h2 id="edit-title" class="section-title">{{part.kind}} {{part.spec}}</h2><text class="section-caption">{{part.drawerId}} 抽屉 · 更新库存</text></view>
+        <view><h2 id="edit-title" class="section-title">{{inventoryEdit.title}}</h2><text class="section-caption">{{inventoryEdit.caption}}</text></view>
         <button class="close" bindtap="closeEditor" aria-label="关闭编辑">×</button>
       </view>
-      <text id="cabinet-options" class="field-label">柜内状态</text>
-      <view class="choices" role="group" aria-labelledby="cabinet-options">
-        <button tt:for="{{cabinetOptions}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" aria-label="柜内状态 · {{item.value}}" aria-pressed="{{item.selected}}" bindtap="pickCabinet">{{item.value}}</button>
+      <text id="inventory-options" class="field-label">{{inventoryEdit.fieldLabel}}</text>
+      <view class="choices" role="group" aria-labelledby="inventory-options">
+        <button tt:for="{{inventoryOptions}}" tt:key="value" class="{{item.css}}" data-value="{{item.value}}" aria-label="{{inventoryEdit.fieldLabel}} · {{item.value}}" aria-pressed="{{item.selected}}" bindtap="pickInventoryStatus" disabled="{{saving}}">{{item.value}}</button>
       </view>
       <label class="field-label" for="change-note">备注</label>
-      <textarea id="change-note" class="textarea" value="{{note}}" bindinput="setNote" placeholder="例如 已补充一袋（可选）" maxlength="200" aria-label="变更备注"></textarea>
+      <textarea id="change-note" class="textarea" value="{{note}}" bindinput="setNote" placeholder="{{inventoryEdit.notePlaceholder}}" maxlength="200" aria-label="变更备注" disabled="{{saving}}"></textarea>
       <text tt:if="{{submitError}}" class="error-text">{{submitError}}</text>
-      <button tt:if="{{conflict}}" class="secondary full" bindtap="reloadPart" disabled="{{saving}}">刷新这条记录</button>
+      <button tt:if="{{conflict}}" class="secondary full" bindtap="reloadInventoryEdit" disabled="{{saving}}">刷新这条记录</button>
       <view class="panel-actions">
         <button class="secondary" bindtap="closeEditor" disabled="{{saving}}">取消</button>
-        <button class="primary" bindtap="savePart" disabled="{{saving}}">保存库存状态</button>
+        <button class="primary" bindtap="saveInventoryStatus" disabled="{{inventorySaveDisabled}}">保存库存状态</button>
       </view>
     </view>
   </scroll-view>
@@ -389,7 +397,7 @@
   <scroll-view scroll-y="true" class="panel form-panel" role="dialog" aria-modal="true" aria-labelledby="inspection-title" catchtap="noop">
     <view class="panel-inner">
       <view class="section-heading">
-        <view><h2 id="inspection-title" class="section-title">提交今日巡检</h2><text class="section-caption">{{todayDate}} · {{today.name}}</text></view>
+        <view><h2 id="inspection-title" class="section-title">提交巡检</h2><text class="section-caption">{{inspectionTarget.day}} · {{inspectionTarget.name}}</text><text class="section-caption">截止 {{inspectionTarget.deadlineLabel}}（北京时间）</text></view>
         <button class="close" bindtap="closeInspection" aria-label="关闭巡检">×</button>
       </view>
       <text class="inspection-help">请先核对柜内库存，并保存有变化的规格。没有变化时可直接提交巡检。</text>
@@ -400,18 +408,6 @@
         <button class="secondary" bindtap="closeInspection" disabled="{{saving}}">取消</button>
         <button class="primary" bindtap="saveInspection" disabled="{{saving}}">确认提交</button>
       </view>
-    </view>
-  </scroll-view>
-</view>
-
-<view tt:if="{{showPhoto}}" class="overlay" bindtap="closePhoto">
-  <scroll-view scroll-y="true" class="panel photo-panel" role="dialog" aria-modal="true" aria-labelledby="photo-title" catchtap="noop">
-    <view class="panel-inner">
-      <view class="section-heading">
-        <h2 id="photo-title" class="section-title">柜体实物图</h2>
-        <button class="close" bindtap="closePhoto" aria-label="关闭实物图">×</button>
-      </view>
-      <view class="photo-placeholder">柜体照片待添加</view>
     </view>
   </scroll-view>
 </view>

@@ -80,6 +80,16 @@ FEISHU_APP_SECRET=填写飞书应用的AppSecret
 
 每次成功完成飞书登录，或由管理员同步时，程序按 Open ID 把姓名和 Open ID 写入 `roster.json`，并把下载成功的头像保存在 `runtime/cabinet.sqlite`。网页从这两处读取成员资料。头像下载暂时失败时，已有的本地头像仍可使用。首次升级会把已有同步成员补入 `roster.json`。
 
+需要预先登记一个飞书部门时，在项目根目录运行下面的命令，把 `od-xxxxxxxx` 换成目标部门 ID。
+
+```powershell
+python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
+```
+
+脚本使用项目 `.env` 中的飞书应用凭证，导出通讯录权限范围内的直属成员。需开通 `contact:contact.base:readonly` 和 `contact:user.base:readonly`，并将目标部门纳入应用的通讯录数据范围。[飞书获取部门直属用户列表](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/find_by_department)
+
+导出记录的 `role` 为 `write`，`registeredOnLogin` 为 `true`，`source` 为 `feishu`。导出的成员按现有规则独立于自动轮值名单。按 `openId` 将新成员合并进 `roster.json`，已有成员保留原记录，避免重复和覆盖原有权限。
+
 新成员首次登录即可访问柜面。初始权限由 [config.json](config.json) 的 `registration` 决定。填写「机械组」的部门 ID 并将该规则的 `role` 设为 `write`，即可给匹配的新成员可写权限。以后登录和同步只更新个人资料，已有成员的权限可在「设置 → 成员权限」中调整。自动登记的成员带有 `"source": "feishu"`，由配置的轮值名单决定谁参加巡检。仅通过旧同步流程加入的成员继续按飞书通讯录数据范围校验访问资格。
 
 按部门分配权限需要应用身份的 `contact:user.department:readonly`（获取用户组织架构信息），且应用能在通讯录数据范围内读取该成员的所属部门。程序只匹配 Open Department ID（`od-…`）。配置了部门规则但无法核实时，新成员以可读权限登记。[查询用户部门](https://open.feishu.cn/document/server-docs/contact-v3/user/get)
@@ -127,8 +137,9 @@ FEISHU_APP_SECRET=填写飞书应用的AppSecret
 ## 日常使用
 
 - 点击抽屉或搜索规格、类型、抽屉号。柜内可标为充足、告急、无库存、已下单或待盘点。初始状态显示待盘点。
+- 可写成员可点击规格列表上方的「抽屉状态」，选择「正常」「螺丝混在一起了QAQ」或「待盘点」，再点击「保存库存状态」。未设置的抽屉默认为灰色「待盘点」。柜面卡片综合抽屉和螺丝状态，按红、黄、紫、灰、蓝的优先级着色。
 - 日志记录抽屉、规格、变更前后、时间、登记人和备注。可以切换到上周日志。
-- 当天值日人核对柜内库存后提交巡检。值日表可查看完成状态和备注。
+- 值日人可在北京时间排班当天 00:00 至次日 04:00 前提交巡检。历史日历以灰点标记尚未截止的排班、红点标记已逾期、蓝点标记已完成。
 - 维护和管理员可通过「值日排班」右上角的「调整排班」进入编辑状态，再点击今天至下周日的日期选择值日人。选「—」可留空。过去日期和已完成巡检的排班会锁定。
 
 ## 更新规格

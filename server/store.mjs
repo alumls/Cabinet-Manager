@@ -2,10 +2,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { addDays, boundary, monday, validDay, weekday } from './calendar.mjs'
+import { addDays, boundary, inspectionDeadline, localClock, monday, validDay, weekday } from './calendar.mjs'
 import { allWeekdays } from './config.mjs'
 
 export const cabinetStates = ['充足', '告急', '无库存', '已下单', '待盘点']
+const defaultDrawerState = '待盘点'
+export const drawerStates = ['正常', '螺丝混在一起了QAQ', defaultDrawerState]
 export const roleLabels = { read: '可读', write: '可写', maintenance: '维护', admin: '管理员' }
 const roles = Object.keys(roleLabels)
 
@@ -15,6 +17,7 @@ export function editableRoles(role) {
 }
 
 const layout = JSON.parse(readFileSync(new URL('./cabinet.json', import.meta.url), 'utf8'))
+const drawerIds = new Set(layout.map(drawer => drawer.id))
 const catalog = new Map(layout.flatMap(drawer =>
   drawer.parts.map(part => [part.id, { ...part, drawerId: drawer.id }])
 ))
@@ -39,6 +42,9 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
       note TEXT NOT NULL, at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS changes_at ON changes(at);
+    CREATE TABLE IF NOT EXISTS drawer_statuses (
+      drawer_id TEXT PRIMARY KEY, status TEXT NOT NULL, version INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS member_roles (
       open_id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('read', 'write', 'maintenance'))
     );
@@ -207,9 +213,35 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
 
   function drawers() {
     const states = new Map(db.prepare('SELECT id, cabinet, version FROM parts').all().map(part => [part.id, part]))
+    const drawerStatuses = new Map(db.prepare('SELECT drawer_id, status, version AS statusVersion FROM drawer_statuses').all()
+      .map(({ drawer_id, ...status }) => [drawer_id, status]))
     return layout.map(drawer => ({
-      ...drawer, parts: drawer.parts.map(part => ({ ...part, ...states.get(part.id) }))
+      ...drawer, status: defaultDrawerState, statusVersion: 0, ...drawerStatuses.get(drawer.id),
+      parts: drawer.parts.map(part => ({ ...part, ...states.get(part.id) }))
     }))
+  }
+
+  function updateDrawer({ id, status, statusVersion, note }, actor, now) {
+    if (!drawerIds.has(id)) throw problem(404, '找不到这个抽屉')
+    if (!drawerStates.includes(status)) throw problem(400, '请选择有效的抽屉状态')
+    if (!Number.isSafeInteger(statusVersion) || statusVersion < 0) throw problem(400, '版本无效')
+    const savedNote = readText(note, 200, '备注')
+    return transaction(() => {
+      const previous = db.prepare('SELECT status, version FROM drawer_statuses WHERE drawer_id = ?').get(id)
+      if ((previous?.version ?? 0) !== statusVersion) throw problem(409, '抽屉状态已更新，请刷新后重试')
+      const previousStatus = previous?.status ?? defaultDrawerState
+      if (previousStatus === status) return { status, statusVersion }
+      const nextVersion = statusVersion + 1
+      db.prepare(`
+        INSERT INTO drawer_statuses (drawer_id, status, version) VALUES (?, ?, ?)
+        ON CONFLICT(drawer_id) DO UPDATE SET status = excluded.status, version = excluded.version
+      `).run(id, status, nextVersion)
+      db.prepare(`
+        INSERT INTO changes (part_id, actor, field, previous, value, note, at)
+        VALUES (?, ?, 'drawer', ?, ?, ?, ?)
+      `).run(id, actor.name, previousStatus, status, savedNote, now.toISOString())
+      return { status, statusVersion: nextVersion }
+    })
   }
 
   function update(id, data, actor, now) {
@@ -233,9 +265,10 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
 
   function events({ before = Number.MAX_SAFE_INTEGER, start = '', end = 'Z', limit = 31 } = {}) {
     const rows = db.prepare(`
-      SELECT * FROM changes WHERE field = 'cabinet' AND id < ? AND at >= ? AND at < ? ORDER BY id DESC LIMIT ?
+      SELECT * FROM changes WHERE field IN ('cabinet', 'drawer') AND id < ? AND at >= ? AND at < ? ORDER BY id DESC LIMIT ?
     `).all(before, start, end, limit)
     return rows.map(row => {
+      if (row.field === 'drawer') return { ...row, fieldName: '抽屉状态' }
       // 保留已从 Excel 布局移除的物料在旧日志中的位置和规格。
       const [drawerId, kind, spec] = row.part_id.split(':')
       return {
@@ -279,14 +312,18 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     return forecast
   }
 
-  function schedule(today, actor) {
+  function schedule(today, actor, now = new Date()) {
     return transaction(() => {
       const roster = readRoster()
       const rosterById = new Map(roster.map(person => [person.openId, person]))
       const canEdit = editableRoles(actor.role).length > 0
+      const at = now.toISOString()
+      const yesterday = addDays(today, -1)
+      const yesterdayDeadline = inspectionDeadline(yesterday)
       extendDuties(roster, today, today, true)
       const start = monday(today)
-      const forecast = extendDuties(roster, today, addDays(start, 13), false)
+      const lastDay = addDays(start, 13)
+      const forecast = extendDuties(roster, today, lastDay, false)
       const days = Array.from({ length: 14 }, (_, index) => {
         const day = addDays(start, index)
         const saved = getDuty.get(day)
@@ -294,14 +331,20 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
         const currentName = day >= today && duty ? rosterById.get(duty.open_id)?.name : undefined
         return {
           day, name: duty?.open_id ? currentName ?? duty.name : '—', completed: duty?.completed ?? null, note: duty?.note,
-          scheduled: Boolean(duty?.open_id), avatarUrl: dutyAvatarUrl(day, duty), today: day === today, mine: duty?.open_id === actor.openId,
+          scheduled: Boolean(duty?.open_id), deadline: duty?.open_id ? inspectionDeadline(day) : null,
+          avatarUrl: dutyAvatarUrl(day, duty), today: day === today, mine: duty?.open_id === actor.openId,
           edit: canEdit && day >= today && !saved?.completed ? {
             openId: duty?.open_id ?? null, expectedOpenId: saved?.open_id ?? null
           } : undefined
         }
       })
+      const inspectionDays = at < yesterdayDeadline ? [yesterday, today] : [today]
+      const inspections = canBeOnDuty(actor) ? inspectionDays.map(day => getDuty.get(day))
+        .filter(duty => duty?.open_id === actor.openId && !duty.completed)
+        .map(duty => ({ day: duty.day, name: rosterById.get(duty.open_id)?.name ?? duty.name, deadline: inspectionDeadline(duty.day) })) : []
       return {
         today: days.find(day => day.today), current: days.slice(0, 7), next: days.slice(7),
+        now: at, lastDay, inspections, refreshAt: at < yesterdayDeadline ? yesterdayDeadline : boundary(addDays(today, 1)),
         members: canEdit ? roster.map(memberProfile).filter(canBeOnDuty).map(({ openId, name, avatarUrl, role }) => ({
           openId, name, avatarUrl, roleLabel: roleLabels[role]
         })) : undefined
@@ -342,35 +385,48 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     return '/api/duty/avatar?' + new URLSearchParams({ day, v: version })
   }
 
+  function dutyOn(day, today) {
+    return getDuty.get(day) ?? (day >= today ? extendDuties(readRoster(), today, day, false).get(day) : undefined)
+  }
+
   function dutyAvatar(day, today) {
-    const saved = getDuty.get(day)
-    const duty = saved ?? (day >= today ? extendDuties(readRoster(), today, day, false).get(day) : undefined)
+    const duty = dutyOn(day, today)
     return duty?.open_id ? savedAvatar.get(duty.open_id) : undefined
   }
 
-  function dutyDaysBetween(start, end) {
-    return listDutyDays.all(start, end)
+  function dutyDaysBetween(start, end, today) {
+    const days = listDutyDays.all(start, end)
+    const through = addDays(end, -1)
+    if (through >= today) {
+      for (const duty of extendDuties(readRoster(), today, through, false).values()) {
+        if (duty.day >= start) days.push({ day: duty.day, completed: null })
+      }
+    }
+    return days.sort((a, b) => a.day.localeCompare(b.day)).map(duty => ({ ...duty, deadline: inspectionDeadline(duty.day) }))
   }
 
-  function dutyDayDetails(day, before) {
-    const duty = getDuty.get(day)
+  function dutyDayDetails(day, before, today) {
+    const duty = dutyOn(day, today)
     const pageSize = before === undefined ? 5 : 10
     const changes = events({ before, start: boundary(day), end: boundary(addDays(day, 1)), limit: pageSize + 1 })
     return {
       day, name: duty?.open_id ? duty.name : '—', scheduled: Boolean(duty?.open_id), avatarUrl: dutyAvatarUrl(day, duty),
-      completed: duty?.completed ?? null, note: duty?.note ?? '',
+      completed: duty?.completed ?? null, note: duty?.note ?? '', deadline: duty?.open_id ? inspectionDeadline(day) : null,
       changes: changes.slice(0, pageSize), next: changes.length > pageSize ? changes[pageSize - 1].id : null
     }
   }
 
-  function complete(today, data, actor, now) {
+  function complete(day, data, actor, now) {
+    if (!validDay(day)) throw problem(400, '巡检日期无效')
+    const at = now.toISOString()
+    if (at < boundary(day) || at >= inspectionDeadline(day)) throw problem(409, '巡检可在排班当天 00:00 至次日 04:00 前提交')
     const note = readText(data.note, 200, '巡检备注')
     return transaction(() => {
-      extendDuties(readRoster(), today, today, true)
-      const duty = getDuty.get(today)
-      if (duty?.open_id !== actor.openId) throw problem(403, '只有当天值日人可以提交巡检')
+      if (day === localClock(now).date) extendDuties(readRoster(), day, day, true)
+      const duty = getDuty.get(day)
+      if (duty?.open_id !== actor.openId) throw problem(403, '只有该日期的值日人可以提交巡检')
       if (!duty.completed) db.prepare('UPDATE duties SET completed = ?, note = ? WHERE day = ?')
-        .run(now.toISOString(), note, today)
+        .run(at, note, day)
     })
   }
 
@@ -412,16 +468,19 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
         const completed = scheduled.filter(duty => duty.completed).length
         const skippedDays = previousWeekDuties.filter(duty => !duty.open_id && dutyDays.has(weekday(duty.day))).length
         const scheduledDays = Math.max(scheduled.length, dutySchedule.enabled ? dutyDays.size - skippedDays : 0)
-        const shortage = changes.filter(row => row.value === '告急')
-        const outOfStock = changes.filter(row => row.value === '无库存')
-        const ordered = changes.filter(row => row.value === '已下单')
-        const refilled = changes.filter(row => ['告急', '无库存', '已下单'].includes(row.previous) && row.value === '充足')
+        const cabinetChanges = changes.filter(row => row.field === 'cabinet')
+        const shortage = cabinetChanges.filter(row => row.value === '告急')
+        const outOfStock = cabinetChanges.filter(row => row.value === '无库存')
+        const ordered = cabinetChanges.filter(row => row.value === '已下单')
+        const refilled = cabinetChanges.filter(row => ['告急', '无库存', '已下单'].includes(row.previous) && row.value === '充足')
         const inspectionSummary = scheduledDays ? `完成巡检 ${completed}/${scheduledDays} 天。` : '上周没有安排巡检。'
         const lines = [
           ...nextWeekLines, `【螺丝柜周报 · ${previousMonday} 至 ${addDays(currentMonday, -1)}】`,
           `${inspectionSummary}柜内告急 ${shortage.length} 次、无库存 ${outOfStock.length} 次、补充 ${refilled.length} 次、下单 ${ordered.length} 次。`,
-          ...(changes.length === 0 ? ['上周没有状态变更。'] : changes.slice(0, weeklyReport.maxChangeEntries).map(row =>
-            `${row.part.drawerId} ${row.part.kind} ${row.part.spec} · ${row.fieldName} ${row.previous || '未填写'} → ${row.value || '未填写'}`)),
+          ...(changes.length === 0 ? ['上周没有状态变更。'] : changes.slice(0, weeklyReport.maxChangeEntries).map(row => {
+            const item = row.field === 'drawer' ? `${row.part_id}·抽屉` : `${row.part.drawerId} ${row.part.kind} ${row.part.spec}`
+            return `${item} · ${row.fieldName} ${row.previous || '未填写'} → ${row.value || '未填写'}`
+          })),
           ...(changes.length > weeklyReport.maxChangeEntries ? ['详细变更可在小程序「变更日志 → 上周」查看。'] : []),
           link
         ]
@@ -451,7 +510,7 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
   return {
     db, member, members, updateRole, migrateMemberRoles, recordFeishuLogin,
     savedFeishuProfiles, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
-    drawers, update, events, schedule, changeDuty, dutyOpenId, dutyAvatar, dutyDaysBetween, dutyDayDetails, complete, queueNotifications, readyJobs, sent, retry
+    drawers, update, updateDrawer, events, schedule, changeDuty, dutyOpenId, dutyAvatar, dutyDaysBetween, dutyDayDetails, complete, queueNotifications, readyJobs, sent, retry
   }
 }
 
