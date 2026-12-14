@@ -14,6 +14,8 @@ const settingsSections = [
   { id: 'members', label: '成员权限', requiresManagement: true }
 ]
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+const calendarWeekdays = ['一', '二', '三', '四', '五', '六', '日']
+const dayMilliseconds = 24 * 60 * 60 * 1000
 
 function shortDate(day) {
   return day.slice(5).replace('-', '.')
@@ -22,6 +24,54 @@ function shortDate(day) {
 function formattedTime(iso) {
   const china = new Date(new Date(iso).getTime() + 8 * 3600 * 1000).toISOString()
   return china.slice(5, 16).replace('T', ' ')
+}
+
+function dutyStatus(day, today) {
+  if (!day.scheduled) return { type: 'unassigned', label: '未安排值班', css: 'duty-status unassigned' }
+  if (day.completed) return { type: 'done', label: '已巡检', css: 'duty-status badge good' }
+  if (day.day < today) return { type: 'missed', label: '未巡检', css: 'duty-status badge out-of-stock' }
+  return { type: 'pending', label: '待巡检', css: 'duty-status badge pending' }
+}
+
+function shiftMonth(month, offset) {
+  const date = new Date(month + '-01T00:00:00Z')
+  date.setUTCMonth(date.getUTCMonth() + offset)
+  return date.toISOString().slice(0, 7)
+}
+
+function dutyCalendar(month, entries, today, selected) {
+  const start = new Date(month + '-01T00:00:00Z')
+  const next = new Date(shiftMonth(month, 1) + '-01T00:00:00Z')
+  const offset = (start.getUTCDay() + 6) % 7
+  const count = Math.ceil((offset + (next - start) / dayMilliseconds) / 7) * 7
+  const saved = new Map(entries.map(entry => [entry.day, entry]))
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(start.getTime() + (index - offset) * dayMilliseconds)
+    const day = date.toISOString().slice(0, 10)
+    const entry = saved.get(day)
+    const future = day > today
+    const status = dutyStatus({ day, scheduled: Boolean(entry), completed: entry?.completed }, today)
+    const css = ['calendar-day']
+    if (!day.startsWith(month)) css.push('outside-month')
+    if (day === today) css.push('is-today')
+    return {
+      day, number: date.getUTCDate(), future, selected: day === selected, css: css.join(' '),
+      label: future ? `${day} · 未来日期` : `${day} · ${status.label}`,
+      showDot: !future && (status.type === 'done' || status.type === 'missed'), dotClass: `calendar-dot ${status.type}`
+    }
+  })
+}
+
+function changeView(row) {
+  const previous = row.previous || '未填写'
+  const current = row.value || '未填写'
+  const statusTone = tone[row.value] || ''
+  return {
+    id: row.id, date: formattedTime(row.at), actor: row.actor, note: row.note,
+    title: row.part ? row.part.drawerId + ' · ' + row.part.kind + ' ' + row.part.spec : row.part_id,
+    previous, current, detail: `${row.fieldName} · ${previous} → ${current}`,
+    badgeClass: 'badge ' + statusTone, css: 'history-dot ' + statusTone
+  }
 }
 
 function normalize(query) {
@@ -63,7 +113,8 @@ mountCabinet({
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
     allPeriodClass: 'chip active', lastPeriodClass: 'chip', historyEmpty: false,
-    dutyAvatarUrl: '',
+    dutyAvatarUrl: '', weekdays, calendarWeekdays, dutyMonth: '', dutySelectedDay: '', dutyCalendarDays: [],
+    dutyMonthLoading: false, dutyMonthError: '', dutyDayLoading: false, dutyDayError: '', dutyDay: null,
     showDrawer: false, showEdit: false, showInspection: false, showPhoto: false,
     note: '', inspectionNote: '', submitError: '', saving: false
   },
@@ -242,13 +293,13 @@ mountCabinet({
       const result = await this.api('/api/overview')
       this.drawers = result.drawers
       this.cabinetStates = result.cabinetStates
-      this.reserveStates = result.reserveStates
       this.setProfile(result)
       this.setDuty(result.duty)
       this.renderCabinet()
       if (this.data.showDrawer) this.setDrawer(this.data.drawer.id)
       this.setData({ ready: true })
       if (!result.demo) void this.loadDutyAvatar(result.duty.today.day)
+      if (this.data.showDuty) this.reloadDutyHistory()
       await this.loadHistory()
     } catch (error) {
       this.setData({ error: error.message })
@@ -272,23 +323,98 @@ mountCabinet({
 
   setDuty(duty) {
     const canInspect = this.data.canWrite && duty.today.mine && !duty.today.completed
-    const weekView = (title, week, canSubmit = false) => ({
-      title, canSubmit,
+    const weekView = (title, week) => ({
+      title,
       range: shortDate(week[0].day) + ' – ' + shortDate(week.at(-1).day),
-      days: week.map((day, index) => ({
-        ...day, label: weekdays[index], shortDate: shortDate(day.day),
-        rowClass: day.today ? 'duty-row is-today' : 'duty-row',
-        statusLabel: day.completed ? '已巡检' : '待巡检',
-        statusClass: day.completed ? 'badge good' : 'badge pending',
-        showStatus: day.completed || day.today
-      }))
+      days: week.map(day => ({ ...day, status: dutyStatus(day, duty.today.day) }))
     })
     this.setData({
       today: duty.today, canInspect,
       dutyAvatarUrl: this.data.today?.day === duty.today.day ? this.data.dutyAvatarUrl : '',
-      dutyWeeks: [weekView('本周值日', duty.current, canInspect), weekView('下周值日', duty.next)],
+      dutyWeeks: [weekView('本周', duty.current), weekView('下周', duty.next)],
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
     })
+  },
+
+  reloadDutyHistory() {
+    if (this.data.today) this.showDutyDate(this.data.dutySelectedDay || this.data.today.day, true)
+  },
+
+  showDutyDate(day, refreshMonth = false) {
+    const month = day.slice(0, 7)
+    this.setData({ dutySelectedDay: day })
+    if (refreshMonth || month !== this.data.dutyMonth || !this.dutyMonthEntries) void this.loadDutyMonth(month)
+    else this.drawDutyMonth(this.data.today.day)
+    void this.loadDutyDay(day)
+  },
+
+  selectDutyDate(event) {
+    this.showDutyDate(event.currentTarget.dataset.day)
+  },
+
+  moveDutyMonth(event) {
+    const month = shiftMonth(this.data.dutyMonth, Number(event.currentTarget.dataset.offset))
+    const today = this.data.today.day
+    if (month <= today.slice(0, 7)) this.showDutyDate(month === today.slice(0, 7) ? today : `${month}-01`)
+  },
+
+  goToDutyToday() { this.showDutyDate(this.data.today.day, true) },
+
+  drawDutyMonth(today) {
+    const { dutyMonth, dutySelectedDay } = this.data
+    this.setData({ dutyCalendarDays: dutyCalendar(dutyMonth, this.dutyMonthEntries ?? [], today, dutySelectedDay) })
+  },
+
+  async loadDutyMonth(month) {
+    const request = this.dutyMonthRequest = (this.dutyMonthRequest || 0) + 1
+    const [year, number] = month.split('-')
+    if (month !== this.data.dutyMonth) this.dutyMonthEntries = null
+    this.setData({
+      dutyMonth: month, dutyYear: year, dutyMonthNumber: Number(number),
+      dutyMonthLoading: true, dutyMonthError: '',
+      dutyNextMonthDisabled: month >= this.data.today.day.slice(0, 7)
+    })
+    this.drawDutyMonth(this.data.today.day)
+    try {
+      const result = await this.api('/api/duty/history?month=' + encodeURIComponent(month))
+      if (request !== this.dutyMonthRequest) return
+      this.dutyMonthEntries = result.days
+      this.drawDutyMonth(result.today)
+    } catch (error) {
+      if (request === this.dutyMonthRequest) this.setData({ dutyMonthError: error.message })
+    } finally {
+      if (request === this.dutyMonthRequest) this.setData({ dutyMonthLoading: false })
+    }
+  },
+
+  async loadDutyDay(day, before) {
+    const request = this.dutyDayRequest = (this.dutyDayRequest || 0) + 1
+    const previous = before ? this.data.dutyDay.changes : []
+    this.setData({ ...(!before ? { dutyDay: null } : {}), dutyDayLoading: true, dutyDayError: '' })
+    try {
+      const url = '/api/duty/history/day?day=' + encodeURIComponent(day) + (before ? '&before=' + before : '')
+      const result = await this.api(url)
+      if (request !== this.dutyDayRequest) return
+      this.setData({ dutyDay: {
+        day, name: result.name || '—', status: dutyStatus(result, result.today),
+        time: result.completed ? formattedTime(result.completed).slice(-5) : '—', note: result.note || '—',
+        changes: previous.concat(result.changes.map(changeView)), next: result.next
+      } })
+    } catch (error) {
+      if (request === this.dutyDayRequest) this.setData({ dutyDayError: error.message })
+    } finally {
+      if (request === this.dutyDayRequest) this.setData({ dutyDayLoading: false })
+    }
+  },
+
+  moreDutyChanges() {
+    const { dutyDay, dutyDayLoading } = this.data
+    if (dutyDay?.next && !dutyDayLoading) return this.loadDutyDay(dutyDay.day, dutyDay.next)
+  },
+
+  retryDutyDay() {
+    if (this.data.dutyDay) return this.moreDutyChanges()
+    if (!this.data.dutyDayLoading) return this.loadDutyDay(this.data.dutySelectedDay)
   },
 
   renderCabinet() {
@@ -337,6 +463,7 @@ mountCabinet({
       showCabinet: tab === 'cabinet', showDuty: tab === 'duty', showHistory: tab === 'history',
       tabs: tabs.map(item => ({ ...item, active: item.id === tab, css: item.id === tab ? 'tab active' : 'tab' }))
     })
+    if (tab === 'duty') this.reloadDutyHistory()
   },
 
   retry() { this.refresh() },
@@ -383,7 +510,6 @@ mountCabinet({
     this.setData({
       showEdit: true, part: Object.assign({}, part, { drawerId: drawer }),
       cabinetOptions: markOptions(this.cabinetStates, part.cabinet),
-      reserveOptions: markOptions(this.reserveStates, part.reserve),
       note: '', submitError: '', conflict: false
     })
   },
@@ -400,18 +526,6 @@ mountCabinet({
     })
   },
 
-  pickReserve(event) {
-    const value = event.currentTarget.dataset.value
-    this.setData({
-      part: Object.assign({}, this.data.part, { reserve: value }),
-      reserveOptions: markOptions(this.reserveStates, value)
-    })
-  },
-
-  setLocation(event) {
-    this.setData({ part: Object.assign({}, this.data.part, { location: event.detail.value }) })
-  },
-
   setNote(event) { this.setData({ note: event.detail.value }) },
 
   async savePart() {
@@ -420,8 +534,7 @@ mountCabinet({
     this.setData({ saving: true, submitError: '' })
     try {
       const updated = await this.api('/api/part', {
-        id: part.id, cabinet: part.cabinet, reserve: part.reserve,
-        location: part.location, version: part.version, note
+        id: part.id, cabinet: part.cabinet, version: part.version, note
       })
       const stored = this.drawers.find(item => item.id === part.drawerId).parts.find(item => item.id === part.id)
       Object.assign(stored, updated)
@@ -462,6 +575,7 @@ mountCabinet({
     try {
       const result = await this.api('/api/inspection', { day: this.data.today.day, note: this.data.inspectionNote })
       this.setDuty(result.duty)
+      if (this.data.showDuty) this.reloadDutyHistory()
       this.setData({ showInspection: false })
       showToast('巡检已提交')
     } catch (error) {
@@ -496,23 +610,11 @@ mountCabinet({
       if (before) url += '&before=' + before
       const result = await this.api(url)
       if (request !== this.historyRequest) return
-      const entries = result.entries.map(row => {
-        const previous = row.previous || '未填写'
-        const current = row.value || '未填写'
-        const statusTone = row.field === 'location' ? '' : tone[row.value] || ''
-        return {
-          id: row.id, date: formattedTime(row.at), actor: row.actor, note: row.note,
-          title: row.part ? row.part.drawerId + ' · ' + row.part.kind + ' ' + row.part.spec : row.part_id,
-          fieldName: row.fieldName, previous, current,
-          detail: `${row.fieldName} · ${previous} → ${current}`,
-          badgeClass: 'badge ' + statusTone,
-          css: 'history-dot ' + statusTone
-        }
-      })
+      const entries = result.entries.map(changeView)
       const history = before ? this.data.history.concat(entries) : entries
+      const recent = result.recent?.map(changeView) ?? (period === 'all' ? history.slice(0, 5) : this.data.recent)
       this.setData({
-        history, recent: period === 'all' ? history.slice(0, 3) : this.data.recent,
-        nextCursor: result.next, historyEmpty: history.length === 0
+        history, recent, nextCursor: result.next, historyEmpty: history.length === 0
       })
     } catch (error) {
       if (request === this.historyRequest) this.setData({ historyError: error.message })

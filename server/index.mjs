@@ -1,9 +1,9 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { feishuClient } from './feishu.mjs'
-import { boundary, localClock, monday, addDays, weekday } from './calendar.mjs'
+import { boundary, localClock, monday, addDays, validDay, weekday } from './calendar.mjs'
 import { readConfig } from './config.mjs'
-import { openStore, cabinetStates, reserveStates, roleLabels, editableRoles, problem } from './store.mjs'
+import { openStore, cabinetStates, roleLabels, editableRoles, problem } from './store.mjs'
 import { publicOrigin, callbackPath } from './public-url.mjs'
 import { fromCookie, webAuth, loginPage, demoLoginPage, redirect } from './web-auth.mjs'
 import { readRoster, writeRoster, mergeRosterProfiles } from './roster.mjs'
@@ -208,6 +208,14 @@ async function syncMembers(req, actor) {
   }
 }
 
+function historyCursor(params) {
+  const cursor = params.get('before')
+  if (cursor === null) return undefined
+  const before = Number(cursor)
+  if (!Number.isSafeInteger(before) || before < 1) throw problem(400, '日志游标无效')
+  return before
+}
+
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -269,13 +277,31 @@ const server = createServer(async (req, res) => {
     if (route === 'GET /api/overview') {
       return json(res, 200, {
         drawers: store.drawers(), duty: store.schedule(today, actor),
-        cabinetStates, reserveStates, demo, ...profileData(actor)
+        cabinetStates, demo, ...profileData(actor)
       })
     }
     if (route === 'GET /api/duty-avatar') {
       const openId = store.dutyOpenId(today)
       const avatarUrl = store.member(openId)?.avatarUrl || ''
       return json(res, 200, { day: today, avatarUrl })
+    }
+    if (route === 'GET /api/duty/history') {
+      const month = url.searchParams.get('month') ?? today.slice(0, 7)
+      const start = month + '-01'
+      if (!validDay(start) || start > today) throw problem(400, '请选择本月或更早的月份')
+      const nextMonth = new Date(start + 'T00:00:00Z')
+      nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1)
+      const monthEnd = nextMonth.toISOString().slice(0, 10)
+      const firstVisible = monday(start)
+      const visibleEnd = addDays(monday(addDays(monthEnd, -1)), 7)
+      const tomorrow = addDays(today, 1)
+      const end = visibleEnd < tomorrow ? visibleEnd : tomorrow
+      return json(res, 200, { today, days: store.dutyDaysBetween(firstVisible, end) })
+    }
+    if (route === 'GET /api/duty/history/day') {
+      const day = url.searchParams.get('day')
+      if (!validDay(day) || day > today) throw problem(400, '请选择今天或更早的日期')
+      return json(res, 200, { today, ...store.dutyDayDetails(day, historyCursor(url.searchParams)) })
     }
     if (route === 'GET /api/member-avatar') {
       const openId = url.searchParams.get('openId')
@@ -316,9 +342,7 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { ok: true })
     }
     if (route === 'GET /api/history') {
-      const cursor = url.searchParams.get('before')
-      const before = cursor === null ? Number.MAX_SAFE_INTEGER : Number(cursor)
-      if (!Number.isSafeInteger(before) || before < 1) throw problem(400, '日志游标无效')
+      const before = historyCursor(url.searchParams)
       const week = monday(today)
       const lastWeek = url.searchParams.get('period') === 'last'
       const rows = store.events({
@@ -326,7 +350,8 @@ const server = createServer(async (req, res) => {
         end: lastWeek ? boundary(week) : 'Z'
       })
       return json(res, 200, {
-        entries: rows.slice(0, 30), next: rows.length > 30 ? rows[29].id : null
+        entries: rows.slice(0, 30), next: rows.length > 30 ? rows[29].id : null,
+        recent: lastWeek && before === undefined ? store.events({ limit: 5 }) : undefined
       })
     }
     if (route === 'POST /api/part') {

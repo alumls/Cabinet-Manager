@@ -101,7 +101,7 @@ export function redirect(res, location) {
   res.writeHead(303, { Location: location }).end()
 }
 
-export function loginPage(res, status = 200, message = '请使用机械组成员的飞书账号登录。', openId) {
+export function loginPage(res, status = 200, message = '请使用星云EGA战队飞书账号登录。', openId) {
   // Open ID 已校验字符集；message 由本服务固定文案提供。
   const details = openId ? `<p>你的 Open ID 为 <code class="open-id">${openId}</code>。</p>` : ''
   const action = openId

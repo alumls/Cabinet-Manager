@@ -78,6 +78,7 @@ export async function mountCabinet(page) {
     let openDialogs = []
     const dialogOrigins = new Map()
     function paint() {
+      const dutyScrollTop = page.data.showDuty ? window.scrollY : null
       const active = document.activeElement
       const focusLabel = active?.getAttribute('aria-label')
       const selection = active?.selectionStart
@@ -102,6 +103,9 @@ export async function mountCabinet(page) {
         if (!closed && selection !== undefined && selection !== null) replacement.setSelectionRange(selection, last)
       } else if (opened || closed) {
         topDialog?.querySelector('.close')?.focus({ preventScroll: true })
+      }
+      if (dutyScrollTop !== null && window.scrollY !== dutyScrollTop) {
+        window.scrollTo({ top: dutyScrollTop, behavior: 'instant' })
       }
     }
     root.addEventListener('keydown', event => {
