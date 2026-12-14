@@ -148,7 +148,10 @@
                   <image tt:if="{{dutyAvatarUrl}}" src="{{dutyAvatarUrl}}" alt="" binderror="hideDutyAvatar"></image>
                   <text tt:if="{{!dutyAvatarUrl}}" aria-hidden="true">值</text>
                 </view>
-                <view><text class="person-name">{{today.name}}</text><text tt:if="{{today.completed}}" class="section-caption">已提交巡检</text><text tt:if="{{!today.completed}}" class="section-caption">待提交巡检</text></view>
+                <view>
+                  <text class="person-name">{{today.name}}</text>
+                  <block tt:if="{{today.scheduled}}"><text tt:if="{{today.completed}}" class="section-caption">已提交巡检</text><text tt:if="{{!today.completed}}" class="section-caption">待提交巡检</text></block>
+                </view>
               </view>
               <button tt:if="{{canInspect}}" class="primary full" bindtap="openInspection">提交今日巡检</button>
               <button tt:if="{{!canInspect}}" class="secondary full" data-tab="duty" bindtap="setTab">查看排班</button>
@@ -166,8 +169,11 @@
       </block>
 
       <section tt:if="{{showDuty}}" aria-labelledby="duty-title">
-        <view class="page-intro">
+        <view class="page-intro duty-heading">
           <h1 id="duty-title">值日排班</h1>
+          <button tt:if="{{profile.canManage}}" class="secondary duty-edit-toggle" type="button" aria-label="调整值日排班" aria-pressed="{{dutyEditing}}" bindtap="toggleDutyEditing">
+            <text tt:if="{{!dutyEditing}}">调整排班</text><text tt:if="{{dutyEditing}}">完成调整</text>
+          </button>
         </view>
         <view class="card duty-schedule-card">
           <view class="duty-table-scroll">
@@ -177,8 +183,14 @@
                 <tr tt:for="{{dutyWeeks}}" tt:for-item="week" tt:key="title">
                   <th scope="row"><text>{{week.title}}</text><text class="duty-week-range numeric">{{week.range}}</text></th>
                   <td tt:for="{{week.days}}" tt:for-item="day" tt:key="day" aria-current="{{day.today}}">
-                    <text class="duty-cell-name">{{day.name}}</text>
-                    <text class="{{day.status.css}}">{{day.status.label}}</text>
+                    <view class="duty-cell-person">
+                      <view tt:if="{{day.initial}}" class="account-avatar duty-avatar" aria-hidden="true">
+                        <text>{{day.initial}}</text><image tt:if="{{day.avatarUrl}}" src="{{day.avatarUrl}}" alt="" binderror="hideDutyImage"></image>
+                      </view>
+                      <text class="duty-cell-name">{{day.name}}</text>
+                    </view>
+                    <text tt:if="{{day.scheduled}}" class="{{day.status.css}}">{{day.status.label}}</text>
+                    <button tt:if="{{day.canPick}}" class="duty-cell-button" type="button" data-day="{{day.day}}" aria-label="选择 {{day.day}} 的值日人" bindtap="openDutyEditor"></button>
                   </td>
                 </tr>
               </tbody>
@@ -221,7 +233,12 @@
               </block>
               <block tt:if="{{dutyDay}}">
                 <dl class="duty-day-fields">
-                  <view><dt>值班人</dt><dd>{{dutyDay.name}}</dd></view>
+                  <view><dt>值班人</dt><dd class="duty-avatar-name">
+                    <view tt:if="{{dutyDay.initial}}" class="account-avatar duty-avatar" aria-hidden="true">
+                      <text>{{dutyDay.initial}}</text><image tt:if="{{dutyDay.avatarUrl}}" src="{{dutyDay.avatarUrl}}" alt="" binderror="hideDutyImage"></image>
+                    </view>
+                    <text>{{dutyDay.name}}</text>
+                  </dd></view>
                   <view><dt>巡检状态</dt><dd><text class="{{dutyDay.status.css}}">{{dutyDay.status.label}}</text></dd></view>
                   <view><dt>巡检时间</dt><dd class="numeric">{{dutyDay.time}}</dd></view>
                   <view class="duty-day-note"><dt>备注</dt><dd>{{dutyDay.note}}</dd></view>
@@ -320,6 +337,49 @@
       <view class="panel-actions">
         <button class="secondary" bindtap="closeEditor" disabled="{{saving}}">取消</button>
         <button class="primary" bindtap="savePart" disabled="{{saving}}">保存库存状态</button>
+      </view>
+    </view>
+  </scroll-view>
+</view>
+
+<view tt:if="{{dutyEdit}}" class="overlay above" bindtap="closeDutyEditor">
+  <scroll-view scroll-y="true" class="panel form-panel" role="dialog" aria-modal="true" aria-labelledby="duty-edit-title" catchtap="noop">
+    <view class="panel-inner">
+      <view class="section-heading">
+        <view><h2 id="duty-edit-title" class="section-title">选择值日人</h2><time class="section-caption numeric" datetime="{{dutyEdit.day}}">{{dutyEdit.day}}</time></view>
+        <button class="close" bindtap="closeDutyEditor" aria-label="关闭排班编辑" disabled="{{dutyEditSaving}}">×</button>
+      </view>
+      <button id="duty-picker-trigger" class="secondary duty-picker-trigger" type="button" aria-label="选择值日人" aria-expanded="{{dutyEdit.open}}" aria-controls="duty-picker" bindtap="toggleDutyPicker" disabled="{{dutyEditSaving}}">
+        <view class="duty-avatar-name">
+          <view tt:if="{{dutyEdit.selection.initial}}" class="account-avatar duty-avatar" aria-hidden="true">
+            <text>{{dutyEdit.selection.initial}}</text><image tt:if="{{dutyEdit.selection.avatarUrl}}" src="{{dutyEdit.selection.avatarUrl}}" alt="" binderror="hideDutyImage"></image>
+          </view>
+          <text>{{dutyEdit.selection.label}}</text>
+        </view>
+        <text class="duty-picker-caret" aria-hidden="true"></text>
+      </button>
+      <view tt:if="{{dutyEdit.open}}" id="duty-picker" class="duty-picker">
+        <view class="search">
+          <text class="search-mark" aria-hidden="true"></text>
+          <input type="search" value="{{dutyEdit.query}}" bindinput="filterDutyMembers" placeholder="搜索成员姓名" aria-label="搜索值日人" disabled="{{dutyEditSaving}}" />
+        </view>
+        <view class="duty-picker-list" role="group" aria-label="值日人选项">
+          <button tt:for="{{dutyEdit.options}}" tt:key="value" class="duty-picker-option" type="button" data-open-id="{{item.value}}" aria-label="{{item.label}}" aria-pressed="{{item.selected}}" bindtap="selectDutyMember" disabled="{{dutyEditSaving}}">
+            <view tt:if="{{item.initial}}" class="account-avatar duty-avatar" aria-hidden="true">
+              <text>{{item.initial}}</text><image tt:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" alt="" binderror="hideDutyImage"></image>
+            </view>
+            <view class="duty-option-info">
+              <text class="duty-option-name">{{item.label}}</text><text tt:if="{{item.roleLabel}}" class="duty-option-role">{{item.roleLabel}}</text>
+            </view>
+            <text tt:if="{{item.selected}}" class="duty-option-check" aria-hidden="true">✓</text>
+          </button>
+          <text tt:if="{{!dutyEdit.options.length}}" class="duty-picker-empty muted-copy" role="status">没有匹配的成员。</text>
+        </view>
+      </view>
+      <text tt:if="{{dutyEditError}}" class="error-text" role="alert">{{dutyEditError}}</text>
+      <view class="panel-actions">
+        <button class="secondary" bindtap="closeDutyEditor" disabled="{{dutyEditSaving}}">取消</button>
+        <button class="primary" bindtap="saveDutyAssignment" disabled="{{dutyEditSaveDisabled}}">保存排班</button>
       </view>
     </view>
   </scroll-view>

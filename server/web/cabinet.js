@@ -27,10 +27,14 @@ function formattedTime(iso) {
 }
 
 function dutyStatus(day, today) {
-  if (!day.scheduled) return { type: 'unassigned', label: '未安排值班', css: 'duty-status unassigned' }
+  if (!day.scheduled) return { type: 'unassigned', label: '—', css: 'duty-status unassigned' }
   if (day.completed) return { type: 'done', label: '已巡检', css: 'duty-status badge good' }
   if (day.day < today) return { type: 'missed', label: '未巡检', css: 'duty-status badge out-of-stock' }
   return { type: 'pending', label: '待巡检', css: 'duty-status badge pending' }
+}
+
+function dutyInitial(day) {
+  return day.scheduled ? Array.from(day.name)[0] : ''
 }
 
 function shiftMonth(month, offset) {
@@ -56,7 +60,7 @@ function dutyCalendar(month, entries, today, selected) {
     if (day === today) css.push('is-today')
     return {
       day, number: date.getUTCDate(), future, selected: day === selected, css: css.join(' '),
-      label: future ? `${day} · 未来日期` : `${day} · ${status.label}`,
+      label: future ? `${day} · 未来日期` : entry ? `${day} · ${status.label}` : day,
       showDot: !future && (status.type === 'done' || status.type === 'missed'), dotClass: `calendar-dot ${status.type}`
     }
   })
@@ -99,8 +103,14 @@ function markOptions(options, selected) {
   })
 }
 
-function roleOptions(roles, selected) {
-  return roles.map(option => ({ ...option, selected: option.value === selected }))
+function selectOptions(options, selected) {
+  return options.map(option => ({ ...option, selected: option.value === selected }))
+}
+
+function dutyPickerOptions(members, query, selected) {
+  const term = query.trim().toLowerCase()
+  const matches = members.filter(member => member.label.toLowerCase().includes(term))
+  return selectOptions(matches, selected)
 }
 
 mountCabinet({
@@ -115,6 +125,8 @@ mountCabinet({
     allPeriodClass: 'chip active', lastPeriodClass: 'chip', historyEmpty: false,
     dutyAvatarUrl: '', weekdays, calendarWeekdays, dutyMonth: '', dutySelectedDay: '', dutyCalendarDays: [],
     dutyMonthLoading: false, dutyMonthError: '', dutyDayLoading: false, dutyDayError: '', dutyDay: null,
+    dutyEditing: false, dutyEdit: null, dutyEditSaving: false, dutyEditError: '',
+    get dutyEditSaveDisabled() { return this.dutyEditSaving || this.dutyEdit?.openId == null },
     showDrawer: false, showEdit: false, showInspection: false, showPhoto: false,
     note: '', inspectionNote: '', submitError: '', saving: false
   },
@@ -173,6 +185,7 @@ mountCabinet({
       canWrite, demoAccounts, canSwitchDemo: Boolean(demoAccounts?.length),
       ...(!canWrite ? { showEdit: false, showInspection: false } : {})
     })
+    if (!profile?.canManage && this.data.dutyEditing) this.setDutyEditing(false)
   },
 
   hideAvatar() {
@@ -203,7 +216,7 @@ mountCabinet({
         const draft = member.editable && existing?.role === member.role ? existing.draft : member.role
         return {
           ...member, draft, initial: Array.from(member.name)[0], unchanged: draft === member.role,
-          options: roleOptions(this.allowedRoles, draft)
+          options: selectOptions(this.allowedRoles, draft)
         }
       })
       this.setData({ ready: true, userOpenId: result.openId || '—', members })
@@ -262,7 +275,7 @@ mountCabinet({
     const { value } = event.detail
     this.setData({ roleMessage: '', members: this.data.members.map(member =>
       member.openId === openId ? {
-        ...member, draft: value, unchanged: member.role === value, options: roleOptions(this.allowedRoles, value)
+        ...member, draft: value, unchanged: member.role === value, options: selectOptions(this.allowedRoles, value)
       } : member
     ) })
   },
@@ -309,9 +322,10 @@ mountCabinet({
   },
 
   async loadDutyAvatar(day) {
+    const request = this.dutyAvatarRequest = (this.dutyAvatarRequest || 0) + 1
     try {
       const result = await this.api('/api/duty-avatar')
-      if (result.day === day && this.data.today?.day === day) {
+      if (request === this.dutyAvatarRequest && result.day === day && this.data.today?.day === day) {
         this.setData({ dutyAvatarUrl: result.avatarUrl })
       }
     } catch {
@@ -326,14 +340,97 @@ mountCabinet({
     const weekView = (title, week) => ({
       title,
       range: shortDate(week[0].day) + ' – ' + shortDate(week.at(-1).day),
-      days: week.map(day => ({ ...day, status: dutyStatus(day, duty.today.day) }))
+      days: week.map(day => ({
+        ...day, initial: dutyInitial(day), status: dutyStatus(day, duty.today.day),
+        canPick: this.data.dutyEditing && Boolean(day.edit)
+      }))
     })
+    this.dutyMembers = [...(duty.members ?? []).map(person => ({
+      value: person.openId, label: person.name, initial: Array.from(person.name)[0],
+      avatarUrl: person.avatarUrl, roleLabel: person.roleLabel
+    })), { value: '', label: '—' }]
     this.setData({
       today: duty.today, canInspect,
       dutyAvatarUrl: this.data.today?.day === duty.today.day ? this.data.dutyAvatarUrl : '',
       dutyWeeks: [weekView('本周', duty.current), weekView('下周', duty.next)],
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
     })
+  },
+
+  setDutyEditing(editing) {
+    const dutyWeeks = this.data.dutyWeeks.map(week => ({
+      ...week, days: week.days.map(day => ({ ...day, canPick: editing && Boolean(day.edit) }))
+    }))
+    this.setData({ dutyEditing: editing, dutyWeeks, dutyEdit: null, dutyEditError: '' })
+  },
+
+  toggleDutyEditing() {
+    if (this.data.profile?.canManage && !this.data.dutyEditSaving) this.setDutyEditing(!this.data.dutyEditing)
+  },
+
+  openDutyEditor(event) {
+    const { day } = event.currentTarget.dataset
+    const entry = this.data.dutyWeeks.flatMap(week => week.days).find(item => item.day === day)
+    if (!entry?.canPick || !this.data.profile?.canManage) return
+    const currentOption = this.dutyMembers.find(option => option.value === entry.edit.openId)
+    const openId = currentOption?.value ?? null
+    this.setData({ dutyEdit: {
+      day, openId, expectedOpenId: entry.edit.expectedOpenId,
+      selection: currentOption ?? { label: '选择值日人' }, open: true, query: '',
+      options: dutyPickerOptions(this.dutyMembers, '', openId)
+    }, dutyEditError: '' })
+  },
+
+  toggleDutyPicker() {
+    const { dutyEdit } = this.data
+    this.setData({ dutyEdit: { ...dutyEdit, open: !dutyEdit.open } })
+  },
+
+  filterDutyMembers(event) {
+    const { dutyEdit } = this.data
+    const query = event.detail.value
+    this.setData({ dutyEdit: { ...dutyEdit, query, options: dutyPickerOptions(this.dutyMembers, query, dutyEdit.openId) } })
+  },
+
+  selectDutyMember(event) {
+    const { openId } = event.currentTarget.dataset
+    const { dutyEdit } = this.data
+    const option = this.dutyMembers.find(member => member.value === openId)
+    if (!option) return
+    this.setData({ dutyEdit: {
+      ...dutyEdit, openId, selection: option, open: false, query: '',
+      options: dutyPickerOptions(this.dutyMembers, '', openId)
+    } })
+    queueMicrotask(() => document.getElementById('duty-picker-trigger')?.focus({ preventScroll: true }))
+  },
+
+  hideDutyImage(event) { event.currentTarget.hidden = true },
+
+  closeDutyEditor() {
+    if (!this.data.dutyEditSaving) this.setData({ dutyEdit: null, dutyEditError: '' })
+  },
+
+  async saveDutyAssignment() {
+    const { dutyEdit, dutyEditSaving } = this.data
+    if (dutyEdit?.openId == null || dutyEditSaving) return
+    this.setData({ dutyEditSaving: true, dutyEditError: '' })
+    const { day, openId, expectedOpenId } = dutyEdit
+    try {
+      const { duty } = await this.api('/api/duty/assignment', { day, openId, expectedOpenId })
+      this.setDuty(duty)
+      this.setData({ dutyEdit: null })
+      if (day === duty.today.day) {
+        this.setData({ dutyAvatarUrl: '' })
+        if (!this.data.canSwitchDemo) void this.loadDutyAvatar(day)
+        this.reloadDutyHistory()
+      }
+      showToast('值日排班已保存')
+    } catch (error) {
+      this.setData({ dutyEditError: error.message })
+      if (error.status === 409) await this.loadOverview()
+    } finally {
+      this.setData({ dutyEditSaving: false })
+    }
   },
 
   reloadDutyHistory() {
@@ -396,7 +493,7 @@ mountCabinet({
       const result = await this.api(url)
       if (request !== this.dutyDayRequest) return
       this.setData({ dutyDay: {
-        day, name: result.name || '—', status: dutyStatus(result, result.today),
+        day, name: result.name || '—', initial: dutyInitial(result), avatarUrl: result.avatarUrl, status: dutyStatus(result, result.today),
         time: result.completed ? formattedTime(result.completed).slice(-5) : '—', note: result.note || '—',
         changes: previous.concat(result.changes.map(changeView)), next: result.next
       } })
@@ -458,6 +555,7 @@ mountCabinet({
 
   openTab(tab) {
     if (tab !== this.data.tab) window.scrollTo(0, 0)
+    if (tab !== 'duty' && this.data.dutyEditing) this.setDutyEditing(false)
     this.setData({
       tab,
       showCabinet: tab === 'cabinet', showDuty: tab === 'duty', showHistory: tab === 'history',

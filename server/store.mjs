@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { randomUUID } from 'node:crypto'
-import { addDays, boundary, monday, weekday } from './calendar.mjs'
+import { createHash, randomUUID } from 'node:crypto'
+import { addDays, boundary, monday, validDay, weekday } from './calendar.mjs'
 import { allWeekdays } from './config.mjs'
 
 export const cabinetStates = ['充足', '告急', '无库存', '已下单', '待盘点']
@@ -245,24 +245,36 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     })
   }
 
-  const getLastDuty = db.prepare('SELECT * FROM duties ORDER BY day DESC LIMIT 1')
+  const previousDuty = db.prepare('SELECT day, open_id FROM duties WHERE day < ? ORDER BY day DESC LIMIT 1')
+  const previousAssignedDuty = db.prepare("SELECT open_id FROM duties WHERE day < ? AND open_id <> '' ORDER BY day DESC LIMIT 1")
   const getDuty = db.prepare('SELECT * FROM duties WHERE day = ?')
-  const listDutyDays = db.prepare('SELECT day, completed FROM duties WHERE day >= ? AND day < ? ORDER BY day')
+  const listDutyDays = db.prepare("SELECT day, completed FROM duties WHERE day >= ? AND day < ? AND open_id <> '' ORDER BY day")
   const saveDuty = db.prepare('INSERT INTO duties (day, open_id, name) VALUES (?, ?, ?)')
+  const setManualDuty = db.prepare(`
+    INSERT INTO duties (day, open_id, name) VALUES (?, ?, ?)
+    ON CONFLICT(day) DO UPDATE SET open_id = excluded.open_id, name = excluded.name
+  `)
+  const clearPendingReminder = db.prepare('DELETE FROM outbox WHERE job = ? AND message_id IS NULL')
   const dutyDays = new Set(dutySchedule.weekdays)
 
   function extendDuties(roster, lastDay, through, save) {
     const forecast = new Map()
     const dutyRoster = roster.filter(person => person.source !== 'feishu')
     if (!dutySchedule.enabled || !dutyRoster.length) return forecast
-    let last = getLastDuty.get()
-    for (let date = last ? addDays(last.day, 1) : lastDay; date <= through; date = addDays(date, 1)) {
+    const previous = previousDuty.get(lastDay)
+    let lastOpenId = previous?.open_id || previousAssignedDuty.get(lastDay)?.open_id
+    for (let date = previous ? addDays(previous.day, 1) : lastDay; date <= through; date = addDays(date, 1)) {
+      const existing = getDuty.get(date)
+      if (existing) {
+        if (existing.open_id) lastOpenId = existing.open_id
+        continue
+      }
       if (!dutyDays.has(weekday(date))) continue
-      const prior = dutyRoster.findIndex(person => person.openId === last?.open_id)
+      const prior = dutyRoster.findIndex(person => person.openId === lastOpenId)
       const person = dutyRoster[(prior + 1) % dutyRoster.length]
-      last = { day: date, open_id: person.openId, name: person.name, completed: null }
+      lastOpenId = person.openId
       if (save) saveDuty.run(date, person.openId, person.name)
-      forecast.set(date, last)
+      forecast.set(date, { day: date, open_id: person.openId, name: person.name, completed: null })
     }
     return forecast
   }
@@ -271,25 +283,69 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     return transaction(() => {
       const roster = readRoster()
       const rosterById = new Map(roster.map(person => [person.openId, person]))
+      const canEdit = editableRoles(actor.role).length > 0
       extendDuties(roster, today, today, true)
       const start = monday(today)
       const forecast = extendDuties(roster, today, addDays(start, 13), false)
       const days = Array.from({ length: 14 }, (_, index) => {
         const day = addDays(start, index)
-        const duty = getDuty.get(day) ?? forecast.get(day)
-        if (!duty) return { day, name: '—', completed: null, scheduled: false, today: day === today, mine: false }
-        const currentName = day >= today ? rosterById.get(duty.open_id)?.name : undefined
+        const saved = getDuty.get(day)
+        const duty = saved ?? forecast.get(day)
+        const currentName = day >= today && duty ? rosterById.get(duty.open_id)?.name : undefined
         return {
-          day, name: currentName ?? duty.name, completed: duty.completed, note: duty.note, scheduled: true,
-          today: day === today, mine: duty.open_id === actor.openId
+          day, name: duty?.open_id ? currentName ?? duty.name : '—', completed: duty?.completed ?? null, note: duty?.note,
+          scheduled: Boolean(duty?.open_id), avatarUrl: dutyAvatarUrl(day, duty), today: day === today, mine: duty?.open_id === actor.openId,
+          edit: canEdit && day >= today && !saved?.completed ? {
+            openId: duty?.open_id ?? null, expectedOpenId: saved?.open_id ?? null
+          } : undefined
         }
       })
-      return { today: days.find(day => day.today), current: days.slice(0, 7), next: days.slice(7) }
+      return {
+        today: days.find(day => day.today), current: days.slice(0, 7), next: days.slice(7),
+        members: canEdit ? roster.map(memberProfile).filter(canBeOnDuty).map(({ openId, name, avatarUrl, role }) => ({
+          openId, name, avatarUrl, roleLabel: roleLabels[role]
+        })) : undefined
+      }
+    })
+  }
+
+  function canBeOnDuty(person) {
+    return person?.role === 'write' || editableRoles(person?.role).length > 0
+  }
+
+  function changeDuty(today, { day, openId, expectedOpenId }) {
+    if (!validDay(day) || typeof openId !== 'string' || (expectedOpenId !== null && typeof expectedOpenId !== 'string')) {
+      throw problem(400, '请选择有效的值日日期和人员')
+    }
+    if (day < today || day > addDays(monday(today), 13)) throw problem(409, '只能编辑今天至下周日的排班')
+    transaction(() => {
+      const saved = getDuty.get(day)
+      if (saved?.completed) throw problem(409, '当天已完成巡检，不能修改值日人')
+      if ((saved?.open_id ?? null) !== expectedOpenId) throw problem(409, '排班已更新，请重新打开编辑')
+      const person = openId ? member(openId) : null
+      if (openId && !canBeOnDuty(person)) throw problem(400, '请选择有可写权限的成员')
+      if (saved?.open_id === openId) return
+      setManualDuty.run(day, openId, person?.name ?? '—')
+      clearPendingReminder.run('daily-' + day)
     })
   }
 
   function dutyOpenId(day) {
-    return getDuty.get(day)?.open_id
+    return getDuty.get(day)?.open_id || undefined
+  }
+
+  function dutyAvatarUrl(day, duty) {
+    const openId = duty?.open_id
+    const profile = openId ? savedMember.get(openId) : null
+    if (!profile?.avatar_type) return ''
+    const version = createHash('sha256').update(JSON.stringify([openId, profile.avatar_url])).digest('hex').slice(0, 12)
+    return '/api/duty/avatar?' + new URLSearchParams({ day, v: version })
+  }
+
+  function dutyAvatar(day, today) {
+    const saved = getDuty.get(day)
+    const duty = saved ?? (day >= today ? extendDuties(readRoster(), today, day, false).get(day) : undefined)
+    return duty?.open_id ? savedAvatar.get(duty.open_id) : undefined
   }
 
   function dutyDaysBetween(start, end) {
@@ -301,7 +357,8 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     const pageSize = before === undefined ? 5 : 10
     const changes = events({ before, start: boundary(day), end: boundary(addDays(day, 1)), limit: pageSize + 1 })
     return {
-      day, name: duty?.name ?? '', scheduled: Boolean(duty), completed: duty?.completed ?? null, note: duty?.note ?? '',
+      day, name: duty?.open_id ? duty.name : '—', scheduled: Boolean(duty?.open_id), avatarUrl: dutyAvatarUrl(day, duty),
+      completed: duty?.completed ?? null, note: duty?.note ?? '',
       changes: changes.slice(0, pageSize), next: changes.length > pageSize ? changes[pageSize - 1].id : null
     }
   }
@@ -329,7 +386,7 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
       const roster = readRoster()
       extendDuties(roster, date, date, true)
       const duty = getDuty.get(date)
-      if (duty && dailyReminder.enabled && time >= dailyReminder.time && !getJob.get('daily-' + date)) {
+      if (duty?.open_id && dailyReminder.enabled && time >= dailyReminder.time && !getJob.get('daily-' + date)) {
         const instruction = duty.completed ? '你已提交今日巡检。' : '请更新需要补充或已补充的规格，再提交今日巡检。'
         queue.run('daily-' + date, date, randomUUID(), duty.open_id, 'open_id',
           `【螺丝柜值日提醒】${duty.name}，今天（${date}）轮到你巡检。${instruction}\n${link}`)
@@ -346,18 +403,20 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
           const nextMonday = addDays(currentMonday, 7)
           const nextSunday = addDays(currentMonday, 13)
           extendDuties(roster, date, nextSunday, true)
-          const plan = db.prepare('SELECT day, name FROM duties WHERE day BETWEEN ? AND ? ORDER BY day').all(nextMonday, nextSunday)
-          nextWeekLines.push('【机械组 · 下周螺丝柜值班】', ...(plan.length ? plan.map(row => `${row.day}  ${row.name}`) : ['下周暂无排班。']), '')
+          const plan = db.prepare('SELECT day, open_id, name FROM duties WHERE day BETWEEN ? AND ? ORDER BY day').all(nextMonday, nextSunday)
+          nextWeekLines.push('【机械组 · 下周螺丝柜值班】', ...(plan.length ? plan.map(row => `${row.day}  ${row.open_id ? row.name : '—'}`) : ['下周暂无排班。']), '')
         }
         const changes = events({ start: boundary(previousMonday), end: boundary(currentMonday), limit: -1 })
-        const inspections = db.prepare('SELECT COUNT(*) AS scheduled, COUNT(completed) AS completed FROM duties WHERE day >= ? AND day < ?')
-          .get(previousMonday, currentMonday)
-        const scheduledDays = Math.max(inspections.scheduled, dutySchedule.enabled ? dutyDays.size : 0)
+        const previousWeekDuties = db.prepare('SELECT day, open_id, completed FROM duties WHERE day >= ? AND day < ?').all(previousMonday, currentMonday)
+        const scheduled = previousWeekDuties.filter(duty => duty.open_id)
+        const completed = scheduled.filter(duty => duty.completed).length
+        const skippedDays = previousWeekDuties.filter(duty => !duty.open_id && dutyDays.has(weekday(duty.day))).length
+        const scheduledDays = Math.max(scheduled.length, dutySchedule.enabled ? dutyDays.size - skippedDays : 0)
         const shortage = changes.filter(row => row.value === '告急')
         const outOfStock = changes.filter(row => row.value === '无库存')
         const ordered = changes.filter(row => row.value === '已下单')
         const refilled = changes.filter(row => ['告急', '无库存', '已下单'].includes(row.previous) && row.value === '充足')
-        const inspectionSummary = scheduledDays ? `完成巡检 ${inspections.completed}/${scheduledDays} 天。` : '上周没有安排巡检。'
+        const inspectionSummary = scheduledDays ? `完成巡检 ${completed}/${scheduledDays} 天。` : '上周没有安排巡检。'
         const lines = [
           ...nextWeekLines, `【螺丝柜周报 · ${previousMonday} 至 ${addDays(currentMonday, -1)}】`,
           `${inspectionSummary}柜内告急 ${shortage.length} 次、无库存 ${outOfStock.length} 次、补充 ${refilled.length} 次、下单 ${ordered.length} 次。`,
@@ -392,7 +451,7 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
   return {
     db, member, members, updateRole, migrateMemberRoles, recordFeishuLogin,
     savedFeishuProfiles, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
-    drawers, update, events, schedule, dutyOpenId, dutyDaysBetween, dutyDayDetails, complete, queueNotifications, readyJobs, sent, retry
+    drawers, update, events, schedule, changeDuty, dutyOpenId, dutyAvatar, dutyDaysBetween, dutyDayDetails, complete, queueNotifications, readyJobs, sent, retry
   }
 }
 

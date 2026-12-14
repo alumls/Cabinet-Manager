@@ -285,6 +285,13 @@ const server = createServer(async (req, res) => {
       const avatarUrl = store.member(openId)?.avatarUrl || ''
       return json(res, 200, { day: today, avatarUrl })
     }
+    if (route === 'GET /api/duty/avatar') {
+      const day = url.searchParams.get('day')
+      if (!validDay(day) || day > addDays(monday(today), 13)) throw problem(404, '头像不存在')
+      const avatar = store.dutyAvatar(day, today)
+      if (!avatar) throw problem(404, '头像不存在')
+      return res.writeHead(200, { 'Content-Type': avatar.type }).end(avatar.data)
+    }
     if (route === 'GET /api/duty/history') {
       const month = url.searchParams.get('month') ?? today.slice(0, 7)
       const start = month + '-01'
@@ -302,6 +309,15 @@ const server = createServer(async (req, res) => {
       const day = url.searchParams.get('day')
       if (!validDay(day) || day > today) throw problem(400, '请选择今天或更早的日期')
       return json(res, 200, { today, ...store.dutyDayDetails(day, historyCursor(url.searchParams)) })
+    }
+    if (route === 'POST /api/duty/assignment') {
+      if (!editableRoles(actor.role).length) throw problem(403, '只有维护和管理员可以编辑排班')
+      const data = await body(req)
+      const current = getActor(req)
+      if (!editableRoles(current.role).length) throw problem(403, '只有维护和管理员可以编辑排班')
+      const { date } = localClock(new Date())
+      store.changeDuty(date, data)
+      return json(res, 200, { duty: store.schedule(date, current) })
     }
     if (route === 'GET /api/member-avatar') {
       const openId = url.searchParams.get('openId')
