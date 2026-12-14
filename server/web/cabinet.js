@@ -122,7 +122,7 @@ mountCabinet({
     tab: 'cabinet', tabs, showCabinet: true, showDuty: false, showHistory: false,
     loading: true, ready: false, error: '', query: '', filter: '全部',
     userPage: false, canWrite: false, profile: null, members: [], roleBusy: false, roleStatus: '', roleMessage: '',
-    settingsSection: 'account',
+    settingsSection: 'account', memberQuery: '', filteredMembers: [],
     rows: [], previewRows: [], searchResults: [], searching: false, metrics: [], columns: ['A', 'B', 'C', 'D', 'E'],
     filterOptions: [],
     history: [], recent: [], historyPeriod: 'all', historyError: '', historyBusy: false,
@@ -225,7 +225,8 @@ mountCabinet({
           options: selectOptions(this.allowedRoles, draft)
         }
       })
-      this.setData({ ready: true, userOpenId: result.openId || '—', members })
+      this.setMemberList(members)
+      this.setData({ ready: true, userOpenId: result.openId || '—' })
     } catch (error) {
       this.setData({ error: error.message })
     } finally {
@@ -257,7 +258,7 @@ mountCabinet({
     const source = event.currentTarget.getAttribute('src')
     const member = this.data.members.find(item => item.openId === openId)
     if (member?.avatarUrl === source) {
-      this.setData({ members: this.data.members.map(item => item === member ? { ...item, avatarUrl: '' } : item) })
+      this.setMemberList(this.data.members.map(item => item === member ? { ...item, avatarUrl: '' } : item))
     }
   },
 
@@ -276,14 +277,32 @@ mountCabinet({
     })
   },
 
+  setMemberList(members, memberQuery = this.data.memberQuery) {
+    const term = memberQuery.trim().toLowerCase()
+    const filteredMembers = term ? members.filter(member =>
+      member.name.toLowerCase().includes(term) || member.openId.toLowerCase().includes(term)
+    ) : members
+    this.setData({ members, memberQuery, filteredMembers })
+  },
+
+  searchMembers(event) {
+    this.setMemberList(this.data.members, event.detail.value)
+  },
+
+  clearMemberSearch() {
+    this.setMemberList(this.data.members, '')
+    queueMicrotask(() => document.getElementById('member-search')?.focus({ preventScroll: true }))
+  },
+
   selectMemberRole(event) {
     const { openId } = event.currentTarget.dataset
     const { value } = event.detail
-    this.setData({ roleMessage: '', members: this.data.members.map(member =>
+    this.setData({ roleMessage: '' })
+    this.setMemberList(this.data.members.map(member =>
       member.openId === openId ? {
         ...member, draft: value, unchanged: member.role === value, options: selectOptions(this.allowedRoles, value)
       } : member
-    ) })
+    ))
   },
 
   async saveMemberRole(event) {
@@ -294,9 +313,9 @@ mountCabinet({
     this.setData({ roleBusy: true, roleStatus: '正在保存权限…', roleMessage: '' })
     try {
       const { role, roleLabel } = await this.api('/api/user/role', { openId, role: selected.draft, expectedRole: selected.role })
-      this.setData({ members: this.data.members.map(member =>
+      this.setMemberList(this.data.members.map(member =>
         member.openId === openId ? { ...member, role, roleLabel, unchanged: member.draft === role } : member
-      ) })
+      ))
       showToast('权限已保存')
     } catch (error) {
       if (error.status === 403 || error.status === 409) await this.loadUser()

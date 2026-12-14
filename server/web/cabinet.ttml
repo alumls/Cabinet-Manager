@@ -61,9 +61,18 @@
             <h2 id="management-title" class="section-title">成员权限</h2>
             <button tt:if="{{profile.canSyncFeishu}}" class="secondary" bindtap="syncFeishuMembers" disabled="{{roleBusy}}">更新飞书信息</button>
           </view>
+          <view class="member-search-toolbar">
+            <view class="search member-search">
+              <text class="search-mark" aria-hidden="true"></text>
+              <input id="member-search" type="search" value="{{memberQuery}}" bindinput="searchMembers" placeholder="搜索姓名或 Open ID" aria-label="搜索成员姓名或 Open ID"/>
+              <button tt:if="{{memberQuery}}" type="button" class="bare member-search-clear" bindtap="clearMemberSearch" aria-label="清除成员搜索">×</button>
+            </view>
+            <text class="list-count" role="status">{{filteredMembers.length}} 位成员</text>
+          </view>
           <text tt:if="{{roleMessage}}" class="error-text" role="alert">{{roleMessage}}</text>
           <text tt:if="{{roleStatus}}" class="muted-copy" role="status">{{roleStatus}}</text>
-          <view tt:for="{{members}}" tt:for-item="member" class="member-row">
+          <text tt:if="{{!filteredMembers.length}}" class="empty">未找到匹配的成员</text>
+          <view tt:for="{{filteredMembers}}" tt:for-item="member" tt:key="openId" class="member-row">
             <view class="member-profile">
               <view class="account-avatar">
                 <image tt:if="{{member.avatarUrl}}" src="{{member.avatarUrl}}" data-open-id="{{member.openId}}" alt="" binderror="hideMemberAvatar"></image>

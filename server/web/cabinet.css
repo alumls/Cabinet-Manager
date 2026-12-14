@@ -531,6 +531,11 @@ body:has(.overlay) { overflow: hidden; }
 .settings-actions { padding-top: 16px; }
 .member-heading, .member-row, .member-profile, .member-controls, .demo-account { display: flex; align-items: center; gap: 8px; }
 .member-heading, .member-row { justify-content: space-between; }
+.member-search-toolbar { display: flex; align-items: center; gap: 12px; margin: 12px 0 6px; }
+.member-search { flex: 1; min-width: 0; min-height: 36px; gap: 10px; background: var(--canvas); }
+.member-search input { height: 34px; }
+.member-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.member-search-clear { width: 26px; padding: 0; color: var(--muted); font-size: 16px; }
 .member-row { min-height: 56px; padding: 8px 0; }
 .member-row + .member-row { border-top: 1px solid var(--hairline); }
 .member-profile, .member-profile > div { min-width: 0; }
