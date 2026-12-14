@@ -285,8 +285,9 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
   const saveDuty = db.prepare('INSERT INTO duties (day, open_id, name) VALUES (?, ?, ?)')
   const setManualDuty = db.prepare(`
     INSERT INTO duties (day, open_id, name) VALUES (?, ?, ?)
-    ON CONFLICT(day) DO UPDATE SET open_id = excluded.open_id, name = excluded.name
+    ON CONFLICT(day) DO UPDATE SET open_id = excluded.open_id, name = excluded.name, note = ''
   `)
+  const saveInspection = db.prepare('UPDATE duties SET completed = ?, note = ? WHERE day = ?')
   const clearPendingReminder = db.prepare('DELETE FROM outbox WHERE job = ? AND message_id IS NULL')
   const dutyDays = new Set(dutySchedule.weekdays)
 
@@ -330,7 +331,8 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
         const duty = saved ?? forecast.get(day)
         const currentName = day >= today && duty ? rosterById.get(duty.open_id)?.name : undefined
         return {
-          day, name: duty?.open_id ? currentName ?? duty.name : '—', completed: duty?.completed ?? null, note: duty?.note,
+          day, name: duty?.open_id ? currentName ?? duty.name : '—', completed: duty?.completed ?? null,
+          note: duty?.completed ? duty.note : undefined,
           scheduled: Boolean(duty?.open_id), deadline: duty?.open_id ? inspectionDeadline(day) : null,
           avatarUrl: dutyAvatarUrl(day, duty), today: day === today, mine: duty?.open_id === actor.openId,
           edit: canEdit && day >= today && !saved?.completed ? {
@@ -340,8 +342,11 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
       })
       const inspectionDays = at < yesterdayDeadline ? [yesterday, today] : [today]
       const inspections = canBeOnDuty(actor) ? inspectionDays.map(day => getDuty.get(day))
-        .filter(duty => duty?.open_id === actor.openId && !duty.completed)
-        .map(duty => ({ day: duty.day, name: rosterById.get(duty.open_id)?.name ?? duty.name, deadline: inspectionDeadline(duty.day) })) : []
+        .filter(duty => duty?.open_id === actor.openId)
+        .map(duty => ({
+          day: duty.day, name: rosterById.get(duty.open_id)?.name ?? duty.name,
+          deadline: inspectionDeadline(duty.day), completed: duty.completed, note: duty.note
+        })) : []
       return {
         today: days.find(day => day.today), current: days.slice(0, 7), next: days.slice(7),
         now: at, lastDay, inspections, refreshAt: at < yesterdayDeadline ? yesterdayDeadline : boundary(addDays(today, 1)),
@@ -411,22 +416,29 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     const changes = events({ before, start: boundary(day), end: boundary(addDays(day, 1)), limit: pageSize + 1 })
     return {
       day, name: duty?.open_id ? duty.name : '—', scheduled: Boolean(duty?.open_id), avatarUrl: dutyAvatarUrl(day, duty),
-      completed: duty?.completed ?? null, note: duty?.note ?? '', deadline: duty?.open_id ? inspectionDeadline(day) : null,
+      completed: duty?.completed ?? null, note: duty?.completed ? duty.note : '',
+      deadline: duty?.open_id ? inspectionDeadline(day) : null,
       changes: changes.slice(0, pageSize), next: changes.length > pageSize ? changes[pageSize - 1].id : null
     }
   }
 
-  function complete(day, data, actor, now) {
+  function updateInspection({ day, action = 'submit', note, expectedCompleted, expectedNote }, actor, now) {
     if (!validDay(day)) throw problem(400, '巡检日期无效')
+    if (!['submit', 'edit', 'withdraw'].includes(action)) throw problem(400, '巡检操作无效')
     const at = now.toISOString()
-    if (at < boundary(day) || at >= inspectionDeadline(day)) throw problem(409, '巡检可在排班当天 00:00 至次日 04:00 前提交')
-    const note = readText(data.note, 200, '巡检备注')
+    if (at < boundary(day) || at >= inspectionDeadline(day)) throw problem(409, '巡检可在排班当天 00:00 至次日 04:00 前提交或编辑')
+    const savedNote = action === 'withdraw' ? null : readText(note, 200, '巡检备注')
+    const submitting = action === 'submit'
     return transaction(() => {
       if (day === localClock(now).date) extendDuties(readRoster(), day, day, true)
       const duty = getDuty.get(day)
-      if (duty?.open_id !== actor.openId) throw problem(403, '只有该日期的值日人可以提交巡检')
-      if (!duty.completed) db.prepare('UPDATE duties SET completed = ?, note = ? WHERE day = ?')
-        .run(at, note, day)
+      if (duty?.open_id !== actor.openId) throw problem(403, '只有该日期的值日人可以提交或编辑巡检')
+      if (submitting && expectedCompleted === undefined && duty.completed) return
+      const stale = (!submitting || expectedCompleted !== undefined) &&
+        (duty.completed !== expectedCompleted || duty.note !== expectedNote)
+      if (stale || submitting === Boolean(duty.completed)) throw problem(409, '巡检记录已更新，请重新打开巡检面板')
+      const completed = { submit: at, edit: duty.completed, withdraw: null }[action]
+      saveInspection.run(completed, savedNote ?? duty.note, day)
     })
   }
 
@@ -510,7 +522,7 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
   return {
     db, member, members, updateRole, migrateMemberRoles, recordFeishuLogin,
     savedFeishuProfiles, feishuSyncIds, hasSavedAvatar, memberAvatar, syncFeishuMembers,
-    drawers, update, updateDrawer, events, schedule, changeDuty, dutyOpenId, dutyAvatar, dutyDaysBetween, dutyDayDetails, complete, queueNotifications, readyJobs, sent, retry
+    drawers, update, updateDrawer, events, schedule, changeDuty, dutyOpenId, dutyAvatar, dutyDaysBetween, dutyDayDetails, updateInspection, queueNotifications, readyJobs, sent, retry
   }
 }
 

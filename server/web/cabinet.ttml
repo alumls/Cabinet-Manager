@@ -152,10 +152,10 @@
                   <block tt:if="{{today.scheduled}}"><text tt:if="{{today.completed}}" class="section-caption">已提交巡检</text><text tt:if="{{!today.completed}}" class="section-caption">待提交巡检</text></block>
                 </view>
               </view>
-              <view tt:if="{{canInspect}}" class="duty-inspection-actions">
-                <button tt:for="{{inspectionActions}}" tt:key="day" class="primary full" data-day="{{item.day}}" bindtap="openInspection">{{item.label}}</button>
+              <view class="duty-inspection-actions">
+                <button tt:for="{{inspectionActions}}" tt:key="day" class="{{item.buttonClass}} full" data-day="{{item.day}}" bindtap="openInspection">{{item.label}}</button>
+                <button class="secondary full" data-tab="duty" bindtap="setTab">查看排班</button>
               </view>
-              <button tt:if="{{!canInspect}}" class="secondary full" data-tab="duty" bindtap="setTab">查看排班</button>
             </view>
 
             <view class="card side-card recent">
@@ -172,9 +172,12 @@
       <section tt:if="{{showDuty}}" aria-labelledby="duty-title">
         <view class="page-intro duty-heading">
           <h1 id="duty-title">值日排班</h1>
-          <button tt:if="{{profile.canManage}}" class="secondary duty-edit-toggle" type="button" aria-label="调整值日排班" aria-pressed="{{dutyEditing}}" bindtap="toggleDutyEditing">
-            <text tt:if="{{!dutyEditing}}">调整排班</text><text tt:if="{{dutyEditing}}">完成调整</text>
-          </button>
+          <view class="duty-heading-actions">
+            <button tt:if="{{profile.canManage}}" class="secondary duty-edit-toggle" type="button" aria-label="调整值日排班" aria-pressed="{{dutyEditing}}" bindtap="toggleDutyEditing">
+              <text tt:if="{{!dutyEditing}}">调整排班</text><text tt:if="{{dutyEditing}}">完成调整</text>
+            </button>
+            <button tt:for="{{inspectionActions}}" tt:key="day" class="{{item.buttonClass}}" data-day="{{item.day}}" bindtap="openInspection">{{item.label}}</button>
+          </view>
         </view>
         <view class="card duty-schedule-card">
           <view class="duty-table-scroll">
@@ -196,9 +199,6 @@
                 </tr>
               </tbody>
             </table>
-          </view>
-          <view tt:if="{{canInspect}}" class="duty-inspection-actions">
-            <button tt:for="{{inspectionActions}}" tt:key="day" class="primary" data-day="{{item.day}}" bindtap="openInspection">{{item.label}}</button>
           </view>
         </view>
 
@@ -251,7 +251,10 @@
                 <text tt:if="{{!dutyDay.changes.length}}" class="muted-copy">当天没有库存变更。</text>
                 <view tt:for="{{dutyDay.changes}}" tt:key="id" class="history-row">
                   <text class="{{item.css}}" aria-hidden="true"></text>
-                  <view><text class="history-title">{{item.title}}</text><text class="muted-copy">{{item.detail}}</text><text class="muted-copy">{{item.date}} · {{item.actor}}</text><text tt:if="{{item.note}}" class="log-note">{{item.note}}</text></view>
+                  <view>
+                    <text class="history-title">{{item.title}}</text><text class="muted-copy">{{item.detail}}</text>
+                    <text tt:if="{{item.note}}" class="log-note">{{item.note}}</text><text class="muted-copy">{{item.date}} · {{item.actor}}</text>
+                  </view>
                 </view>
                 <button tt:if="{{dutyDay.next}}" class="secondary full" bindtap="moreDutyChanges" disabled="{{dutyDayLoading}}">查看更多</button>
               </block>
@@ -397,16 +400,28 @@
   <scroll-view scroll-y="true" class="panel form-panel" role="dialog" aria-modal="true" aria-labelledby="inspection-title" catchtap="noop">
     <view class="panel-inner">
       <view class="section-heading">
-        <view><h2 id="inspection-title" class="section-title">提交巡检</h2><text class="section-caption">{{inspectionTarget.day}} · {{inspectionTarget.name}}</text><text class="section-caption">截止 {{inspectionTarget.deadlineLabel}}（北京时间）</text></view>
+        <view>
+          <h2 id="inspection-title" class="section-title">{{inspectionTarget.title}}</h2>
+          <text class="section-caption">截止{{inspectionTarget.deadlineLabel}}</text>
+          <text class="section-caption">{{inspectionTarget.day}} · {{inspectionTarget.name}}</text>
+        </view>
         <button class="close" bindtap="closeInspection" aria-label="关闭巡检">×</button>
       </view>
-      <text class="inspection-help">请先核对柜内库存，并保存有变化的规格。没有变化时可直接提交巡检。</text>
-      <label class="field-label" for="inspection-note">巡检备注</label>
-      <textarea id="inspection-note" class="textarea inspection-note" value="{{inspectionNote}}" bindinput="setInspectionNote" placeholder="添加备注（可选）" maxlength="200" aria-label="巡检备注"></textarea>
-      <text tt:if="{{submitError}}" class="error-text">{{submitError}}</text>
-      <view class="panel-actions">
+      <block tt:if="{{!confirmingWithdrawal}}">
+        <text tt:if="{{!inspectionTarget.completed}}" class="inspection-help">请先核对柜内库存，并保存有变化的规格。没有变化时可直接提交巡检。</text>
+        <label class="field-label" for="inspection-note">巡检备注</label>
+        <textarea id="inspection-note" class="textarea inspection-note" value="{{inspectionNote}}" bindinput="setInspectionNote" placeholder="添加备注（可选）" maxlength="200" aria-label="巡检备注" disabled="{{saving}}"></textarea>
+      </block>
+      <text tt:if="{{confirmingWithdrawal}}" class="inspection-help">撤回后将恢复为待巡检。已保存的巡检备注可在重新提交时使用。</text>
+      <text tt:if="{{submitError}}" class="error-text" role="alert">{{submitError}}</text>
+      <view tt:if="{{!confirmingWithdrawal}}" class="panel-actions inspection-actions">
+        <button tt:if="{{inspectionTarget.completed}}" class="secondary inspection-withdraw" bindtap="confirmInspectionWithdrawal" disabled="{{saving}}">撤回巡检</button>
         <button class="secondary" bindtap="closeInspection" disabled="{{saving}}">取消</button>
-        <button class="primary" bindtap="saveInspection" disabled="{{saving}}">确认提交</button>
+        <button class="primary" bindtap="saveInspection" disabled="{{saving}}">{{inspectionTarget.saveLabel}}</button>
+      </view>
+      <view tt:if="{{confirmingWithdrawal}}" class="panel-actions inspection-actions">
+        <button class="secondary" bindtap="cancelInspectionWithdrawal" disabled="{{saving}}">返回编辑</button>
+        <button class="secondary inspection-danger" bindtap="withdrawInspection" disabled="{{saving}}">确认撤回</button>
       </view>
     </view>
   </scroll-view>

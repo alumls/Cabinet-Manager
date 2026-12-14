@@ -134,7 +134,7 @@ mountCabinet({
     showDrawer: false, showEdit: false, showInspection: false, inspectionActions: [], inspectionTarget: null,
     inventoryEdit: null,
     get inventorySaveDisabled() { return !this.canWrite || this.saving || this.inventoryEdit?.status == null },
-    note: '', inspectionNote: '', submitError: '', saving: false
+    note: '', inspectionNote: '', confirmingWithdrawal: false, submitError: '', saving: false
   },
 
   onLoad() {
@@ -348,9 +348,11 @@ mountCabinet({
     clearTimeout(this.dutyRefreshTimer)
     const refreshDelay = Date.parse(duty.refreshAt) - Date.parse(now)
     if (refreshDelay > 0) this.dutyRefreshTimer = setTimeout(() => { void this.refresh() }, refreshDelay + 50)
-    const inspectionActions = this.data.canWrite ? (duty.inspections ?? []).map(inspection => ({
-      ...inspection, label: inspection.day === duty.today.day ? '提交今日巡检' : '提交昨日巡检'
-    })) : []
+    const inspectionActions = this.data.canWrite ? (duty.inspections ?? []).map(inspection => {
+      const date = inspection.day === duty.today.day ? '今日' : '昨日'
+      const action = inspection.completed ? '编辑' : '提交'
+      return { ...inspection, label: `${action}${date}巡检`, buttonClass: inspection.completed ? 'secondary' : 'primary' }
+    }) : []
     const weekView = (title, week) => ({
       title,
       range: shortDate(week[0].day) + ' – ' + shortDate(week.at(-1).day),
@@ -364,7 +366,7 @@ mountCabinet({
       avatarUrl: person.avatarUrl, roleLabel: person.roleLabel
     })), { value: '', label: '—' }]
     this.setData({
-      today: duty.today, canInspect: inspectionActions.length > 0, inspectionActions, dutyLastDay: duty.lastDay ?? duty.next.at(-1).day,
+      today: duty.today, inspectionActions, dutyLastDay: duty.lastDay ?? duty.next.at(-1).day,
       dutyAvatarUrl: this.data.today?.day === duty.today.day ? this.data.dutyAvatarUrl : '',
       dutyWeeks: [weekView('本周', duty.current), weekView('下周', duty.next)],
       todayDate: duty.today.day.slice(5).replace('-', '月') + '日'
@@ -708,8 +710,12 @@ mountCabinet({
     const inspection = this.data.inspectionActions.find(item => item.day === day)
     if (!inspection) return
     this.setData({
-      showInspection: true, inspectionTarget: { ...inspection, deadlineLabel: formattedTime(inspection.deadline) },
-      inspectionNote: '', submitError: ''
+      showInspection: true, inspectionTarget: {
+        ...inspection, deadlineLabel: formattedTime(inspection.deadline),
+        title: inspection.completed ? '编辑巡检' : '提交巡检',
+        saveLabel: inspection.completed ? '保存备注' : '确认提交'
+      },
+      inspectionNote: inspection.note ?? '', confirmingWithdrawal: false, submitError: ''
     })
   },
 
@@ -719,17 +725,38 @@ mountCabinet({
 
   setInspectionNote(event) { this.setData({ inspectionNote: event.detail.value }) },
 
-  async saveInspection() {
-    if (this.data.saving || !this.data.inspectionTarget) return
+  confirmInspectionWithdrawal() {
+    if (!this.data.saving && this.data.inspectionTarget?.completed) {
+      this.setData({ confirmingWithdrawal: true, submitError: '' })
+    }
+  },
+
+  cancelInspectionWithdrawal() {
+    if (!this.data.saving) this.setData({ confirmingWithdrawal: false, submitError: '' })
+  },
+
+  saveInspection() { return this.changeInspection(this.data.inspectionTarget?.completed ? 'edit' : 'submit') },
+
+  withdrawInspection() {
+    if (this.data.confirmingWithdrawal) return this.changeInspection('withdraw')
+  },
+
+  async changeInspection(action) {
+    const { inspectionTarget, inspectionNote, saving } = this.data
+    if (saving || !inspectionTarget) return
     this.setData({ saving: true, submitError: '' })
     try {
-      const result = await this.api('/api/inspection', { day: this.data.inspectionTarget.day, note: this.data.inspectionNote })
+      const result = await this.api('/api/inspection', {
+        day: inspectionTarget.day, action, note: inspectionNote,
+        expectedCompleted: inspectionTarget.completed, expectedNote: inspectionTarget.note
+      })
       this.setDuty(result.duty)
       if (this.data.showDuty) this.reloadDutyHistory()
       this.setData({ showInspection: false, inspectionTarget: null })
-      showToast('巡检已提交')
+      showToast({ submit: '巡检已提交', edit: '巡检备注已保存', withdraw: '巡检已撤回' }[action])
     } catch (error) {
       this.setData({ submitError: error.message })
+      if (error.status === 409 || error.status === 403) await this.refresh()
     } finally {
       this.setData({ saving: false })
     }

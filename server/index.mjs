@@ -392,7 +392,7 @@ const server = createServer(async (req, res) => {
       const current = getActor(req)
       requireWrite(current)
       const submittedAt = new Date()
-      store.complete(data.day, data, current, submittedAt)
+      store.updateInspection(data, current, submittedAt)
       return json(res, 200, { duty: store.schedule(localClock(submittedAt).date, current, submittedAt) })
     }
     throw problem(404, '页面不存在')
