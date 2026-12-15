@@ -156,3 +156,7 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 ## 更新规格
 
 修改原工作表的 A1:E15 区域后运行 `npm run import`（需要 Python 3），然后重启服务以加载新版布局。同一抽屉、同一类别和规格保留原状态。移到其他抽屉的规格会形成新记录。
+
+## 修改网页模板
+
+编辑 `server/web/cabinet.ttml` 后，运行 `npm run build`（需要 Python 3），再将源码和生成的 `server/web/cabinet-template.js` 一起提交。可以用 `python tools/build-view.py --check` 核对产物是否与模板一致。仓库自带编译产物，演示和正式部署照常用 `npm run demo` 和 `npm start` 启动。

@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "engines": { "node": ">=22.13" },
   "scripts": {
+    "build": "python tools/build-view.py",
     "demo": "node server/index.mjs --demo",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "import": "python tools/import-cabinet.py",
