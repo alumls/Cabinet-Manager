@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-<title>旦小妹 · A26 · 双齿轮 · 戴眼镜</title>
+<title>nebby-a26</title>
 <defs>
   <clipPath id="inside">
     <path transform="translate(0 7)" d="M45 105Q39 148 16 163Q26 170 37 164Q23 193 43 207L52 197Q60 216 80 221.475L69 202L66 201Q128 232 190 201L187 202L176 221.475Q196 216 204 197L213 207Q233 193 219 164Q230 170 240 163Q217 148 211 110L202 103H55Z"/>
     <path transform="translate(0 3)" d="M47 108L32 112Q25 114 26 107C33 57 76 24.525 128 24.525C182 24.525 224 64 230 112Q231 119 224 117L209 112L189 99H64Z"/>
   </clipPath>
 </defs>
+<rect id="background" width="256" height="256" rx="48" ry="48" fill="#F1EFF6"/>
 <g fill="none" stroke="#242231" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
 <g id="inside-outline" clip-path="url(#inside)" stroke-width="9.1">
  <g transform="translate(0 3)"><path d="M47 108L32 112Q25 114 26 107C33 57 76 24.525 128 24.525C182 24.525 224 64 230 112Q231 119 224 117L209 112"/></g>
