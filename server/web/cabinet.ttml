@@ -3,7 +3,7 @@
     <view class="site-identity">
       <a class="branding" href="/" aria-label="返回螺丝柜首页">
         <image class="brand-mark" src="/assets/site-icon" alt=""></image>
-        <text class="brand-name">螺丝柜管理</text>
+        <text class="brand-name">Cabinet Manager</text>
       </a>
       <h1 tt:if="{{userPage}}" class="settings-title">设置</h1>
     </view>
