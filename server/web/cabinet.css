@@ -84,7 +84,7 @@ body:has(.overlay) { overflow: hidden; }
 .branding, .account-profile { color: inherit; text-decoration: none; }
 .branding { gap: 12px; min-height: 40px; margin-inline-start: -6px; padding: 4px 6px; border-radius: var(--radius-control); white-space: nowrap; }
 .settings-title { margin: 0; padding-inline-start: 12px; border-inline-start: 1px solid var(--hairline); font-size: 14px; white-space: nowrap; }
-.brand-mark { flex: none; width: 35px; height: 35px; object-fit: contain; }
+.brand-mark { flex: none; width: 29px; height: 29px; object-fit: contain; }
 .brand-name { font-size: 16px; }
 .account-profile, .account-details { min-width: 0; }
 .account-profile { min-height: 40px; margin-inline-end: -5px; padding: 5px; border-radius: var(--radius-control); }
@@ -184,7 +184,6 @@ body:has(.overlay) { overflow: hidden; }
 .hero, .card, .panel, .metric { box-shadow: 4px 7px 16px rgb(23 23 23 / 8%), 1px 2px 4px rgb(23 23 23 / 5%); }
 .metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .metric { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; min-height: 98px; padding: 12px 16px; }
-.metric.low .metric-label { color: var(--status-ink); }
 .metric:focus-visible { z-index: 1; outline-offset: -2px; }
 .metric-label { display: flex; align-items: center; gap: 6px; color: var(--body); font-size: 13px; line-height: 16px; }
 .metric-number { display: block; margin-top: 4px; font-size: 32px; line-height: 38px; letter-spacing: -.75px; }
@@ -262,7 +261,6 @@ body:has(.overlay) { overflow: hidden; }
 .rack-labels, .rack-number { color: var(--muted); font-size: 12px; line-height: 16px; text-align: center; }
 .rack-number { display: grid; place-items: center; }
 .drawer {
-  --drawer-surface: var(--status-wash, var(--surface));
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -271,14 +269,14 @@ body:has(.overlay) { overflow: hidden; }
   padding: 8px 10px;
   border: 1px solid var(--drawer-border, var(--hairline));
   border-radius: var(--radius-control);
-  background: var(--drawer-surface);
+  background: var(--surface);
 }
 .drawer.good { --drawer-border: #b3d4fb; }
-.drawer.low { --drawer-border: #f1cb84; --drawer-surface: #fff9ed; }
+.drawer.low { --drawer-border: #f1cb84; }
 .drawer.out-of-stock { --drawer-border: #f4a9b0; }
 .drawer.ordered { --drawer-border: #cbb0ef; }
 .drawer.pending { --drawer-border: #d4d4d4; }
-.drawer.muted { --drawer-surface: var(--canvas); color: var(--muted); }
+.drawer.muted { color: var(--muted); }
 .drawer.muted .dot { opacity: .35; }
 .drawer.filtered-out:not(:hover, :focus-visible) { opacity: .32; }
 .drawer-top { display: flex; justify-content: space-between; align-items: center; gap: 2px; font-size: 13px; line-height: 16px; }
@@ -566,10 +564,7 @@ body:has(.overlay) { overflow: hidden; }
   :is(.calendar-control, .calendar-day:not([aria-pressed="true"])):hover:not(:disabled) { background: var(--soft); }
   :is(.branding, .account-profile, .settings-option:not([aria-current="true"])):hover { background: var(--soft); }
   :is(.secondary, .bare, .chip:not(.active), .metric, .choice:not(.picked), .close, .part-row):hover:not(:disabled) { background: var(--soft); }
-  .drawer:hover {
-    border-color: color-mix(in srgb, var(--drawer-border, var(--hairline)) 72%, var(--status-dot, #a1a1a1));
-    background: color-mix(in srgb, var(--drawer-surface) 86%, var(--status-dot, #a1a1a1));
-  }
+  .drawer:hover { border-color: color-mix(in srgb, var(--drawer-border, var(--hairline)) 72%, var(--status-dot, #a1a1a1)); }
 }
 
 @media (max-width: 800px) {
