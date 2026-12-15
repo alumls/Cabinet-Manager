@@ -71,12 +71,8 @@ const webFiles = new Map([
   ['/assets/favicon', [favicon.type, '../assets/' + favicon.path]],
   ['/assets/site-icon', [icon.type, '../assets/' + icon.path]],
   ['/assets/github_logo.svg', ['image/svg+xml', '../assets/github_logo.svg']],
-  ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-200W.woff2']],
   ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W.woff2']],
-  ['/assets/LXGW975HeiSC-500W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-500W.woff2']],
-  ['/assets/LXGW975HeiSC-200W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-200W-extended.woff2']],
-  ['/assets/LXGW975HeiSC-400W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W-extended.woff2']],
-  ['/assets/LXGW975HeiSC-500W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-500W-extended.woff2']]
+  ['/assets/LXGW975HeiSC-400W-extended.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W-extended.woff2']]
 ])
 
 async function body(req) {

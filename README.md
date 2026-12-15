@@ -117,7 +117,7 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 
 「设置 → 关于」显示 `config.json` 中配置的应用版本和 GitHub 仓库入口，修改配置后重启服务即可生效。
 
-部署时保留根目录的 `assets/`。其中 `github_logo.svg` 用于「关于」页的仓库链接，`fonts/` 包含网页使用的 WOFF2 字体和许可文件。浏览器从螺丝柜服务加载字体，用户无需在设备上安装字体。
+部署时保留根目录的 `assets/`。其中 `github_logo.svg` 用于「关于」页的仓库链接，`fonts/` 包含网页使用的霞鹜 975 黑 400 字重字体和许可文件。浏览器按需加载常规字库和扩展字库。
 
 更换网页图标时，把 SVG、PNG、ICO 或 WebP 文件放进 `assets/`，在 `project.favicon` 或 `project.icon` 中填入相对路径，然后重启服务。
 
