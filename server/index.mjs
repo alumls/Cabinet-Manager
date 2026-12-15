@@ -19,7 +19,7 @@ const appId = process.env.FEISHU_APP_ID
 const appSecret = process.env.FEISHU_APP_SECRET
 const config = readConfig()
 const { version: packageVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-const { feedbackContactOpenId, githubUrl, version } = config.project
+const { feedbackContactOpenId, githubUrl, version, favicon, icon } = config.project
 const project = { githubUrl, version: version || packageVersion, hasFeedbackContact: Boolean(feedbackContactOpenId) }
 const { dailyReminder, weeklyReport } = config.notifications
 const enabled = !demo && config.notifications.enabled && (dailyReminder.enabled || weeklyReport.enabled)
@@ -67,6 +67,8 @@ const webFiles = new Map([
   ['/ui.js', ['text/javascript', './web/cabinet.js']],
   ['/ui.css', ['text/css', './web/cabinet.css']],
   ['/ui.ttml', ['text/plain', './web/cabinet.ttml']],
+  ['/assets/favicon', [favicon.type, '../assets/' + favicon.path]],
+  ['/assets/site-icon', [icon.type, '../assets/' + icon.path]],
   ['/assets/github_logo.svg', ['image/svg+xml', '../assets/github_logo.svg']],
   ['/assets/LXGW975HeiSC-200W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-200W.woff2']],
   ['/assets/LXGW975HeiSC-400W.woff2', ['font/woff2', '../assets/fonts/LXGW975HeiSC-400W.woff2']],

@@ -122,6 +122,7 @@ function renderLoginPage(res, status, message, action, details = '') {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>螺丝柜管理</title>
+  <link rel="icon" href="/assets/favicon">
   <link rel="stylesheet" href="/ui.css">
 </head>
 <body>

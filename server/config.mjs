@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
+import { extname } from 'node:path'
 
 const registrationRoles = ['read', 'write', 'maintenance']
+const iconTypes = {
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/vnd.microsoft.icon', '.webp': 'image/webp'
+}
 export const allWeekdays = [1, 2, 3, 4, 5, 6, 7]
 
 function requireValue(valid, field, expected) {
@@ -23,6 +27,16 @@ function string(value, field) {
   if (value === undefined) return ''
   requireValue(typeof value === 'string', field, '必须是字符串')
   return value.trim()
+}
+
+function iconAsset(value, field, fallback) {
+  const file = string(value, field) || fallback
+  const segments = file.split('/')
+  const extension = extname(file).toLowerCase()
+  requireValue(Object.hasOwn(iconTypes, extension) && segments.every(segment =>
+    segment && segment !== '.' && segment !== '..' && !/[\\:\u0000-\u001f]/.test(segment)
+  ), field, '必须是相对于 assets/ 的 SVG、PNG、ICO 或 WebP 路径')
+  return { path: segments.map(encodeURIComponent).join('/'), type: iconTypes[extension] }
 }
 
 function role(value, field) {
@@ -56,6 +70,8 @@ export function readConfig(filename = 'config.json', env = process.env) {
   const feedbackContactOpenId = string(project.feedbackContactOpenId, 'project.feedbackContactOpenId')
   requireValue(!feedbackContactOpenId || /^ou_[a-zA-Z0-9_-]+$/.test(feedbackContactOpenId),
     'project.feedbackContactOpenId', '必须是 ou_ 开头的飞书 Open ID')
+  const favicon = iconAsset(project.favicon, 'project.favicon', 'ega-nebby-icon-white.svg')
+  const icon = iconAsset(project.icon, 'project.icon', 'ega-nebby-icon.svg')
 
   const registration = section(config.registration, 'registration')
   const rules = registration.departmentRoles === undefined
@@ -86,7 +102,7 @@ export function readConfig(filename = 'config.json', env = process.env) {
     'notifications.weeklyReport.maxChangeEntries', '必须是非负整数')
 
   return {
-    project: { version, githubUrl, feedbackContactOpenId },
+    project: { version, githubUrl, feedbackContactOpenId, favicon, icon },
     registration: { defaultRole: role(registration.defaultRole === undefined ? 'read' : registration.defaultRole, 'registration.defaultRole'), departmentRoles },
     dutySchedule: { enabled: boolean(dutySchedule.enabled, true, 'dutySchedule.enabled'), weekdays },
     notifications: {

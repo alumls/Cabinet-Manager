@@ -101,6 +101,8 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 | 配置项 | 用途 |
 | --- | --- |
 | `project.version` | 「设置 → 关于」显示的版本。留空时读取 `package.json` 的版本。 |
+| `project.favicon` | 浏览器标签页图标，相对于 `assets/`，默认 `ega-nebby-icon-white.svg`。 |
+| `project.icon` | 网页左上角图标，相对于 `assets/`，默认 `ega-nebby-icon.svg`。 |
 | `project.githubUrl` | 「设置 → 关于」中 GitHub 仓库按钮指向的 HTTPS 地址，默认使用 `alumls/Cabinet-Manager`。 |
 | `project.feedbackContactOpenId` | 「设置 → 关于」的飞书反馈联系人 Open ID。应用从通讯录查询姓名和头像，留空时隐藏这行提示。 |
 | `registration.defaultRole` | 没有配置部门规则，或者部门已核实且没有匹配规则时的初始权限。 |
@@ -116,6 +118,8 @@ python tools/feishu-department-roster.py od-xxxxxxxx -o roster-import.json
 「设置 → 关于」显示 `config.json` 中配置的应用版本和 GitHub 仓库入口，修改配置后重启服务即可生效。
 
 部署时保留根目录的 `assets/`。其中 `github_logo.svg` 用于「关于」页的仓库链接，`fonts/` 包含网页使用的 WOFF2 字体和许可文件。浏览器从螺丝柜服务加载字体，用户无需在设备上安装字体。
+
+更换网页图标时，把 SVG、PNG、ICO 或 WebP 文件放进 `assets/`，在 `project.favicon` 或 `project.icon` 中填入相对路径，然后重启服务。
 
 ### 5. 验证通知、生成二维码
 

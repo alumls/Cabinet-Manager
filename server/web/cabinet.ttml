@@ -2,8 +2,8 @@
   <view class="top">
     <view class="site-identity">
       <a class="branding" href="/" aria-label="返回螺丝柜首页">
-        <view class="brand-mark" aria-hidden="true"><view></view><view></view><view></view><view></view></view>
-        <text class="brand-name">螺丝柜</text>
+        <image class="brand-mark" src="/assets/site-icon" alt=""></image>
+        <text class="brand-name">螺丝柜管理</text>
       </a>
       <h1 tt:if="{{userPage}}" class="settings-title">设置</h1>
     </view>
@@ -129,7 +129,7 @@
       <block tt:if="{{showCabinet}}">
         <section class="hero" aria-labelledby="cabinet-title">
           <view class="hero-content">
-            <text class="hero-kicker">CABINET MANAGEMENT</text>
+            <text class="hero-kicker">CABINET MANAGER</text>
             <h1 id="cabinet-title" class="hero-title">螺丝柜管理</h1>
             <p class="hero-detail">按规格搜索，或从柜面找到对应抽屉。</p>
           </view>
