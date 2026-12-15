@@ -71,9 +71,56 @@ function render(node, scope, page, skipLoop = false) {
   return element
 }
 
+function mountHeader(node, page) {
+  // Keep the logo and account mounted when only the page content or tabs change.
+  const element = render(node, { userPage: true }, page)
+  const identity = element.querySelector('.site-identity')
+  const top = element.querySelector('.top')
+  const titleTemplate = node.querySelector('.settings-title')
+  const accountTemplate = node.querySelector('.account-profile')
+  const tabsTemplate = node.querySelector('.tabs')
+  let settingsTitle = identity.querySelector('.settings-title')
+  let account = null
+  let navigation = null
+  let accountKey = null
+  let currentTabs
+
+  function update() {
+    const { userPage, profile, tabs } = page.data
+    if (userPage && !settingsTitle) {
+      settingsTitle = render(titleTemplate, page.data, page)
+      identity.append(settingsTitle)
+    } else if (!userPage && settingsTitle) {
+      settingsTitle.remove()
+      settingsTitle = null
+    }
+
+    const key = profile ? JSON.stringify([profile.name, profile.initial, profile.roleLabel, profile.avatarUrl]) : null
+    if (key !== accountKey) {
+      account?.remove()
+      account = profile ? render(accountTemplate, page.data, page) : null
+      if (account) top.append(account)
+      accountKey = key
+    }
+    account?.setAttribute('aria-current', String(userPage))
+
+    if (userPage || tabs !== currentTabs || !navigation) {
+      navigation?.remove()
+      navigation = userPage ? null : render(tabsTemplate, page.data, page)
+      if (navigation) element.append(navigation)
+      currentTabs = tabs
+    }
+  }
+
+  return { element, update }
+}
+
 export async function mountCabinet(page) {
   try {
     const blueprint = await template
+    const [headerTemplate, ...sections] = blueprint.children
+    const header = mountHeader(headerTemplate, page)
+    root.replaceChildren(header.element)
     let pending = false
     let openDialogs = []
     const dialogOrigins = new Map()
@@ -84,7 +131,9 @@ export async function mountCabinet(page) {
       const selection = active?.selectionStart
       const last = active?.selectionEnd
       const panels = [...root.querySelectorAll('.panel')].map(panel => panel.scrollTop)
-      root.replaceChildren(render(blueprint, page.data, page))
+      header.update()
+      while (header.element.nextSibling) header.element.nextSibling.remove()
+      root.append(...sections.map(section => render(section, page.data, page)))
       root.querySelectorAll('.panel').forEach((panel, index) => { panel.scrollTop = panels[index] || 0 })
       const dialogs = [...root.querySelectorAll('.overlay')]
       const topDialog = dialogs.at(-1)
@@ -92,7 +141,7 @@ export async function mountCabinet(page) {
       const opened = dialogIds.length > openDialogs.length
       const closed = dialogIds.length < openDialogs.length
       if (opened) dialogOrigins.set(dialogIds.at(-1), focusLabel)
-      if (topDialog) for (const section of root.children) section.inert = section !== topDialog
+      for (const section of root.children) section.inert = Boolean(topDialog && section !== topDialog)
       const restoreLabel = closed ? dialogOrigins.get(openDialogs.at(-1)) : focusLabel
       if (closed) dialogOrigins.delete(openDialogs.at(-1))
       openDialogs = dialogIds

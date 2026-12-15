@@ -1,13 +1,13 @@
 <view class="site-header">
   <view class="top">
     <view class="site-identity">
-      <a class="branding" href="/" aria-label="返回螺丝柜首页">
+      <a class="branding" href="/" bindtap="navigatePage" aria-label="返回螺丝柜首页">
         <image class="brand-mark" src="/assets/site-icon" alt=""></image>
         <text class="brand-name">Cabinet Manager</text>
       </a>
       <h1 tt:if="{{userPage}}" class="settings-title">设置</h1>
     </view>
-    <a tt:if="{{profile}}" class="account-profile" href="/user" aria-current="{{userPage}}" aria-label="设置 · {{profile.name}} · {{profile.roleLabel}}">
+    <a tt:if="{{profile}}" class="account-profile" href="/user" bindtap="navigatePage" aria-current="{{userPage}}" aria-label="设置 · {{profile.name}} · {{profile.roleLabel}}">
       <view class="account-avatar">
         <image tt:if="{{profile.avatarUrl}}" src="{{profile.avatarUrl}}" alt="" binderror="hideAvatar"></image>
         <text tt:if="{{!profile.avatarUrl}}" aria-hidden="true">{{profile.initial}}</text>

@@ -139,11 +139,8 @@ mountCabinet({
   },
 
   onLoad() {
-    const userPage = window.location.pathname === '/user'
-    this.setData({ userPage })
-    if (userPage) document.title = '设置 · 螺丝柜管理'
-    else this.openTab('cabinet')
-    this.refresh()
+    void this.openPage()
+    window.addEventListener('popstate', () => { void this.openPage() })
 
     if (typeof EventSource === 'function') {
       const roleUpdates = new EventSource('/api/user/role-events')
@@ -159,6 +156,28 @@ mountCabinet({
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.data.ready) void this.refresh(true)
     })
+  },
+
+  navigatePage(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    const path = event.currentTarget.pathname
+    if (path !== window.location.pathname) window.history.pushState(null, '', path)
+    void this.openPage()
+  },
+
+  async openPage() {
+    if (this.refreshing) await this.refreshing
+    const userPage = window.location.pathname === '/user'
+    this.setData({
+      userPage, ready: false, loading: true, error: '',
+      showDrawer: false, showEdit: false, inventoryEdit: null, showInspection: false, inspectionTarget: null
+    })
+    document.title = userPage ? '设置 · 螺丝柜管理' : '螺丝柜管理'
+    window.scrollTo(0, 0)
+    this.openTab('cabinet')
+    if (userPage) this.openSettingsSection('account')
+    await this.refresh()
   },
 
   async api(path, body) {
@@ -195,8 +214,9 @@ mountCabinet({
     if (!profile?.canManage && this.data.dutyEditing) this.setDutyEditing(false)
   },
 
-  hideAvatar() {
-    if (this.data.profile?.avatarUrl) {
+  hideAvatar(event) {
+    const image = event.currentTarget
+    if (image.isConnected && image.getAttribute('src') === this.data.profile?.avatarUrl) {
       this.setData({ profile: { ...this.data.profile, avatarUrl: '' } })
     }
   },
@@ -244,7 +264,8 @@ mountCabinet({
         showToast('本地演示使用示例成员')
         return
       }
-      await this.loadUser(true)
+      if (this.refreshing) await this.refreshing
+      if (this.data.userPage) await this.refresh(true)
       const skipped = result.skipped ? `，${result.skipped} 位未返回资料` : ''
       showToast(`已同步 ${result.updated} 位成员${skipped}`)
     } catch (error) {
@@ -340,7 +361,7 @@ mountCabinet({
       ))
       showToast('权限已保存')
     } catch (error) {
-      if (error.status === 403 || error.status === 409) await this.loadUser()
+      if (this.data.userPage && (error.status === 403 || error.status === 409)) await this.refresh()
       this.setData({ roleMessage: error.message })
     } finally {
       this.setData({ roleBusy: false, roleStatus: '' })
@@ -484,7 +505,7 @@ mountCabinet({
       showToast('值日排班已保存')
     } catch (error) {
       this.setData({ dutyEditError: error.message })
-      if (error.status === 409) await this.loadOverview()
+      if (!this.data.userPage && error.status === 409) await this.refresh()
     } finally {
       this.setData({ dutyEditSaving: false })
     }

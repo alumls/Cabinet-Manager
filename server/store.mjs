@@ -133,7 +133,8 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     if (person.source === 'feishu' && person.registeredOnLogin !== true && saved?.active !== 1) return null
     const rosterRole = person.role ?? (person.source === 'feishu' ? 'read' : 'write')
     const role = writeRoster || rosterRole === 'admin' ? rosterRole : getRole.get(openId)?.role ?? rosterRole
-    const avatarUrl = saved?.avatar_type ? '/api/member-avatar?openId=' + encodeURIComponent(openId) : ''
+    const avatarUrl = saved?.avatar_type
+      ? '/api/member-avatar?' + new URLSearchParams({ openId, v: avatarVersion(openId, saved.avatar_url) }) : ''
     return { openId, name: person.name, role, avatarUrl }
   }
 
@@ -382,12 +383,15 @@ export function openStore(filename, { readRoster, writeRoster }, dutySchedule = 
     return getDuty.get(day)?.open_id || undefined
   }
 
+  function avatarVersion(openId, avatarUrl) {
+    return createHash('sha256').update(JSON.stringify([openId, avatarUrl])).digest('hex').slice(0, 12)
+  }
+
   function dutyAvatarUrl(day, duty) {
     const openId = duty?.open_id
     const profile = openId ? savedMember.get(openId) : null
     if (!profile?.avatar_type) return ''
-    const version = createHash('sha256').update(JSON.stringify([openId, profile.avatar_url])).digest('hex').slice(0, 12)
-    return '/api/duty/avatar?' + new URLSearchParams({ day, v: version })
+    return '/api/duty/avatar?' + new URLSearchParams({ day, v: avatarVersion(openId, profile.avatar_url) })
   }
 
   function dutyOn(day, today) {
